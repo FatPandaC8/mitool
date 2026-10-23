@@ -29,9 +29,7 @@ func AddSSHConfig(
 		name,
 	)
 
-
 	path := config.SSHConfigFile()
-
 
 	data, err := os.ReadFile(path)
 
@@ -39,9 +37,7 @@ func AddSSHConfig(
 		return err
 	}
 
-
 	content := string(data)
-
 
 	// avoid duplicate blocks
 	if strings.Contains(
@@ -51,16 +47,13 @@ func AddSSHConfig(
 		return nil
 	}
 
-
 	if len(content) > 0 &&
 		!strings.HasSuffix(content, "\n") {
 
 		content += "\n"
 	}
 
-
 	content += block
-
 
 	return os.WriteFile(
 		path,
@@ -82,10 +75,8 @@ func RemoveSSHConfig(name string) error {
 		return err
 	}
 
-
 	start := "# BEGIN MITOOL " + name
 	end := "# END MITOOL " + name
-
 
 	content := string(data)
 
@@ -94,7 +85,6 @@ func RemoveSSHConfig(name string) error {
 	if startIndex == -1 {
 		return nil
 	}
-
 
 	endIndex := strings.Index(
 		content[startIndex:],
@@ -105,13 +95,10 @@ func RemoveSSHConfig(name string) error {
 		return nil
 	}
 
-
 	endIndex += startIndex + len(end)
-
 
 	newContent := content[:startIndex] +
 		content[endIndex:]
-
 
 	return os.WriteFile(
 		path,

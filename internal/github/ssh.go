@@ -19,7 +19,6 @@ func GenerateKey(name, email string) (string, error) {
 		"mitool_"+name,
 	)
 
-
 	err := os.MkdirAll(
 		filepath.Dir(keyPath),
 		0700,
@@ -28,7 +27,6 @@ func GenerateKey(name, email string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-
 
 	cmd := exec.Command(
 		"ssh-keygen",
@@ -46,7 +44,6 @@ func GenerateKey(name, email string) (string, error) {
 		return "", err
 	}
 
-	
 	cmd_show := exec.Command(
 		"cat",
 		keyPath+".pub",
@@ -61,7 +58,6 @@ func GenerateKey(name, email string) (string, error) {
 			output,
 		)
 	}
-
 
 	fmt.Println(string(output))
 
@@ -109,7 +105,6 @@ func TestSSHAccount(
 		return err
 	}
 
-
 	for _, acc := range store.Accounts {
 
 		if acc.Name == name {
@@ -119,7 +114,6 @@ func TestSSHAccount(
 			)
 		}
 	}
-
 
 	return fmt.Errorf(
 		"account not found: %s",

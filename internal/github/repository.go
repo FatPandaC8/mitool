@@ -61,7 +61,6 @@ func RemoveAccount(
 		return err
 	}
 
-
 	var remaining []Account
 
 	found := false
