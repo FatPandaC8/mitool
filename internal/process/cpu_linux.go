@@ -4,39 +4,15 @@ package process
 
 import (
 	"fmt"
-	"os"
-	"os/exec"
 	"runtime"
-	"strconv"
-	"strings"
-	"sync"
 	"time"
 )
 
-var (
-	clkTckOnce  sync.Once
-	clkTckValue uint64 = 100 // correct for virtually all Linux systems
-)
-
-// clkTck returns the number of clock ticks per second (SC_CLK_TCK).
+// clkTck returns USER_HZ, the unit of the tick counters in /proc.
 //
-// Linux universally uses 100 Hz for USER_HZ / SC_CLK_TCK on all modern
-// architectures. We attempt to read the live value via `getconf CLK_TCK`
-// once and cache it; if that fails we use 100 as a safe constant.
-func clkTck() uint64 {
-	clkTckOnce.Do(func() {
-		out, err := exec.Command("getconf", "CLK_TCK").Output()
-		if err != nil {
-			return
-		}
-		v, err := strconv.ParseUint(strings.TrimSpace(string(out)), 10, 64)
-		if err != nil || v == 0 {
-			return
-		}
-		clkTckValue = v
-	})
-	return clkTckValue
-}
+// USER_HZ is part of the kernel ABI and is 100 on every architecture mitool
+// targets (amd64, arm64), independent of the kernel's internal CONFIG_HZ.
+func clkTck() uint64 { return 100 }
 
 // CPUSample holds a single snapshot of a process's CPU time.
 type CPUSample struct {
@@ -97,12 +73,4 @@ func sampleAllCPU(pids []int) map[int]CPUSample {
 		}
 	}
 	return samples
-}
-
-func init() {
-	// Warn once if /proc is not mounted so process commands fail clearly
-	// rather than with cryptic "no such file" errors later.
-	if _, err := os.Stat("/proc/1"); err != nil {
-		fmt.Fprintln(os.Stderr, "warning: /proc does not appear to be mounted; process features will not work")
-	}
 }

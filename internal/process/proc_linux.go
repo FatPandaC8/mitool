@@ -109,7 +109,7 @@ func processOwner(pid int) string {
 	if err != nil {
 		return "?"
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only
 
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
@@ -143,7 +143,7 @@ func readBootTime() (time.Time, error) {
 	if err != nil {
 		return time.Time{}, fmt.Errorf("process: read /proc/stat: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only
 
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {

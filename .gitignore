@@ -1,0 +1,5 @@
+# build output
+/mitool
+/dist/
+*.test
+*.out

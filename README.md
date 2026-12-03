@@ -1,72 +1,68 @@
 # mitool
 
-A lightweight, fast CLI for developer system setup and process management on Linux (Fedora/Debian).
+A personal CLI that keeps a **Debian-based** machine reproducible, plus a few
+everyday tools. It runs offline, needs no daemon, and never requires root
+for itself (it calls `sudo` only for the commands that need it).
+
+> Status: under active development towards v1.0. This README only documents
+> what works today; see [Roadmap](#roadmap) for what is coming.
 
 ## Install
+
+From source (needs Go):
 
 ```sh
 go install github.com/FatPandaC8/mitool/cmd/mitool@latest
 ```
 
-## Usage
-
-```
-mitool <command> [subcommand] [options]
-```
-
-### Commands
-
-| Command | Description |
-|---|---|
-| `mitool init` | Bootstrap config directory and default config file |
-| `mitool github <sub>` | Manage GitHub SSH accounts |
-| `mitool process <sub>` | Inspect, monitor, and control processes |
-| `mitool doctor` | Run system and environment diagnostics |
-
-### `mitool github`
-
-```
-mitool github add <name>       Add a new GitHub SSH account
-mitool github remove <name>    Remove an account
-mitool github list             List all accounts
-mitool github test <name>      Test SSH connection for an account
-mitool github use <name>       Set git user.name/email and update remote for an account
-```
-
-### `mitool process`
+## Commands
 
 ```
 mitool process list            List processes (PID, name, user, CPU%, memory, state, elapsed)
-mitool process top             Live-refreshing process monitor (Ctrl+C to exit)
-mitool process kill <pid>      Terminate a process (SIGTERM; use --force for SIGKILL)
-mitool process run <exe> [args]  Start an executable and report its PID
+mitool process kill <pid>      Terminate a process (always asks; --force sends SIGKILL after 5s)
+mitool github add <name>       Create an SSH key + ssh config entry for a GitHub account
+mitool github rm <name>        Forget an account (asks; key files are kept)
+mitool github ls               List accounts
+mitool github test <name>      Check that GitHub accepts the account's key
+mitool github use <name>       Use an account in the current repo (identity + origin remote)
+mitool doctor                  Check this machine and mitool's setup
+mitool init                    Create mitool's config file
+mitool version                 Print version information
+mitool completion bash|zsh     Print a shell completion script
 ```
 
-**Flags for `list`:**
-- `--sort cpu|mem|pid` — sort order (default: `pid`)
-- `--name <filter>` — filter by process name substring
-- `--pid <pid>` — show only the given PID
-- `--no-cpu` — skip CPU sampling (faster, omits CPU% column)
+Global flag: `-v/--verbose` prints every external command mitool runs.
 
-**Flags for `top`:**
-- `--interval <seconds>` — refresh interval (default: `2`)
+### `process list` flags
 
-**Flags for `kill`:**
-- `--force` — send SIGKILL after SIGTERM timeout
+- `--sort cpu|mem|pid` (default `pid`)
+- `--name <text>` only processes whose name contains the text
+- `--pid <pid>` only that PID
+- `--no-cpu` skip the 200 ms CPU sampling
 
-### `mitool doctor`
+## Safety rules
 
-Runs environment checks: git, SSH agent, config directory, Go toolchain, `/proc` access.
+- Every destructive action asks for confirmation. There is no `--yes` flag.
+- If stdin is not an interactive terminal, destructive actions are refused
+  instead of being auto-confirmed.
 
-## Notes on CPU%
+## Files
 
-`process list` takes two time-separated samples from `/proc/[pid]/stat` (~200ms apart) to compute CPU percentage. Use `--no-cpu` for an immediate one-shot listing without the delay. CPU% may read 0% for very short-lived processes.
+| Path | Purpose |
+|---|---|
+| `~/.config/mitool/config.yaml` | mitool settings (unknown keys are an error) |
+| `~/.config/mitool/accounts.yaml` | GitHub accounts |
 
-## MVP Scope
+## Roadmap
 
-1. Bootstrap and configuration (`init`)
-2. Git/SSH setup (`github`)
-3. Doctor / system diagnostics (`doctor`)
-4. Process inspection, monitoring, termination, and launching (`process`)
+Towards v1.0 (the goal: move this machine from Kubuntu to Debian in one sitting):
 
-Package management and dev environment management are planned for future milestones. The `projects` and `dotfiles` modules are not part of the MVP.
+- Release binaries + `curl … | sh` installer, `upgrade`, `uninstall`
+- `port`: who holds a port (incl. containers and systemd services), kill it
+- `top`: CPU/RAM summary and top apps, memory per app (PSS)
+- `note`: quick capture and search in an Obsidian vault
+- State repo (`~/mitool-state`): `init`, `bootstrap`, `capture`, `doctor`,
+  `plan`, `apply` for apt packages and repos, dotfiles, scripts and GitHub
+  identities
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organised.
