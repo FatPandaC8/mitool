@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+project_name: mitool
+
+builds:
+  - id: mitool
+    main: ./cmd/mitool
+    binary: mitool
+    env:
+      - CGO_ENABLED=0
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/FatPandaC8/mitool/internal/version.Version={{ .Version }}
+      - -X github.com/FatPandaC8/mitool/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/FatPandaC8/mitool/internal/version.Date={{ .Date }}
+
+archives:
+  # No version in the file name, so the installer can use
+  # https://github.com/<repo>/releases/latest/download/<asset>.
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+
+release:
+  github:
+    owner: FatPandaC8
+    name: mitool
