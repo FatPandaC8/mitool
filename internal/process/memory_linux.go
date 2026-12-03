@@ -22,7 +22,7 @@ func ReadMemInfo() (MemInfo, error) {
 	if err != nil {
 		return MemInfo{}, fmt.Errorf("process: open /proc/meminfo: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only
 
 	var m MemInfo
 	scanner := bufio.NewScanner(f)
@@ -58,7 +58,7 @@ func readProcessRSS(pid int) uint64 {
 	if err != nil {
 		return 0
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only
 
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {

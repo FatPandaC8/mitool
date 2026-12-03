@@ -1,0 +1,23 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - errorlint
+    - misspell
+    - unconvert
+  settings:
+    errcheck:
+      # Writes to the terminal: a failure there has nowhere better to be reported.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (*text/tabwriter.Writer).Flush
+  exclusions:
+    rules:
+      # Test setup helpers fail loudly in the assertions that follow.
+      - path: _test\.go
+        linters: [errcheck]
+formatters:
+  enable:
+    - gofmt
