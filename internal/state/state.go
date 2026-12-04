@@ -40,7 +40,44 @@ type Manifest struct {
 
 // Group is one groups/<name>.yaml file. New resource types add fields here.
 type Group struct {
+	Apt      *Apt      `yaml:"apt,omitempty"`
 	Dotfiles []Dotfile `yaml:"dotfiles,omitempty"`
+}
+
+// Apt lists third-party repositories and packages.
+type Apt struct {
+	Repos    []AptRepo `yaml:"repos,omitempty"`
+	Packages []string  `yaml:"packages,omitempty"`
+}
+
+// AptRepo is a third-party apt repository, written by apply as
+// /etc/apt/sources.list.d/<name>.sources with its key in /etc/apt/keyrings.
+type AptRepo struct {
+	Name string   `yaml:"name"`
+	URIs []string `yaml:"uris"`
+	// Suites may contain {codename}, replaced by VERSION_CODENAME from
+	// /etc/os-release at apply time.
+	Suites        []string `yaml:"suites"`
+	Components    []string `yaml:"components,omitempty"`
+	Architectures []string `yaml:"architectures,omitempty"`
+	// Key is the signing key's file in the state repo (apt-keys/<name>.asc
+	// or .gpg). Keys are kept in the repo so a restore does not have to
+	// trust whatever a URL serves that day.
+	Key string `yaml:"key"`
+}
+
+// KeysDir holds apt signing keys inside the state repo.
+const KeysDir = "apt-keys"
+
+// IgnoreFile lists what capture should not ask about again.
+const IgnoreFile = "ignore.yaml"
+
+// Ignore is ignore.yaml.
+type Ignore struct {
+	Apt struct {
+		Packages []string `yaml:"packages,omitempty"`
+		Repos    []string `yaml:"repos,omitempty"`
+	} `yaml:"apt,omitempty"`
 }
 
 // Dotfile is a file or directory under $HOME kept in the repo and
@@ -180,6 +217,7 @@ func (r Repo) Load() (*State, error) {
 			errs = append(errs, fmt.Errorf("groups/%s.yaml: %w", name, err))
 			continue
 		}
+		errs = append(errs, validateApt(name, g.Apt, owner)...)
 		for _, d := range g.Dotfiles {
 			if err := ValidateDotfilePath(d.Path); err != nil {
 				errs = append(errs, fmt.Errorf("groups/%s.yaml: %w", name, err))
@@ -234,4 +272,125 @@ func (s *State) FindDotfile(path string) (DotfileEntry, bool) {
 		}
 	}
 	return DotfileEntry{}, false
+}
+
+var (
+	repoName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	pkgName  = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]+(:[a-z0-9]+)?$`)
+)
+
+// ValidatePackage checks a Debian package name (optionally :arch).
+func ValidatePackage(p string) error {
+	if !pkgName.MatchString(p) {
+		return fmt.Errorf("invalid package name %q", p)
+	}
+	return nil
+}
+
+// ValidateRepo checks an apt repository entry.
+func ValidateRepo(r AptRepo) error {
+	if !repoName.MatchString(r.Name) {
+		return fmt.Errorf("apt repo %q: name must be lowercase letters, digits, . _ -", r.Name)
+	}
+	if len(r.URIs) == 0 || len(r.Suites) == 0 {
+		return fmt.Errorf("apt repo %s: uris and suites are required", r.Name)
+	}
+	for _, u := range r.URIs {
+		if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
+			return fmt.Errorf("apt repo %s: %q is not an http(s) URI", r.Name, u)
+		}
+	}
+	for _, f := range append(append(append([]string{}, r.Suites...), r.Components...), r.Architectures...) {
+		if f == "" || strings.ContainsAny(f, " \t\n#") {
+			return fmt.Errorf("apt repo %s: invalid field %q", r.Name, f)
+		}
+	}
+	k := filepath.ToSlash(filepath.Clean(r.Key))
+	if !strings.HasPrefix(k, KeysDir+"/") || strings.Contains(k, "..") ||
+		(!strings.HasSuffix(k, ".asc") && !strings.HasSuffix(k, ".gpg")) {
+		return fmt.Errorf("apt repo %s: key must be a .asc or .gpg file in %s/", r.Name, KeysDir)
+	}
+	return nil
+}
+
+func validateApt(group string, a *Apt, owner map[string]string) []error {
+	if a == nil {
+		return nil
+	}
+	var errs []error
+	where := "groups/" + group + ".yaml"
+	for _, r := range a.Repos {
+		if err := ValidateRepo(r); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", where, err))
+		}
+		key := "apt repo " + r.Name
+		if prev, ok := owner[key]; ok {
+			errs = append(errs, fmt.Errorf("%s is listed in both groups/%s.yaml and %s", key, prev, where))
+		}
+		owner[key] = group
+	}
+	for _, p := range a.Packages {
+		if err := ValidatePackage(p); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", where, err))
+		}
+		key := "package " + p
+		if prev, ok := owner[key]; ok {
+			errs = append(errs, fmt.Errorf("%s is listed in both groups/%s.yaml and %s", key, prev, where))
+		}
+		owner[key] = group
+	}
+	return errs
+}
+
+// PackageEntry is a package with its group.
+type PackageEntry struct {
+	Name, Group string
+}
+
+// RepoEntry is an apt repository with its group.
+type RepoEntry struct {
+	AptRepo
+	Group string
+}
+
+// Packages lists every declared package.
+func (s *State) Packages() []PackageEntry {
+	var out []PackageEntry
+	for _, g := range s.Groups {
+		if g.Apt != nil {
+			for _, p := range g.Apt.Packages {
+				out = append(out, PackageEntry{Name: p, Group: g.Name})
+			}
+		}
+	}
+	return out
+}
+
+// Repos lists every declared apt repository.
+func (s *State) Repos() []RepoEntry {
+	var out []RepoEntry
+	for _, g := range s.Groups {
+		if g.Apt != nil {
+			for _, r := range g.Apt.Repos {
+				out = append(out, RepoEntry{AptRepo: r, Group: g.Name})
+			}
+		}
+	}
+	return out
+}
+
+// LoadIgnore reads ignore.yaml (missing = empty).
+func (r Repo) LoadIgnore() (Ignore, error) {
+	var ig Ignore
+	data, err := os.ReadFile(filepath.Join(r.Root, IgnoreFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return ig, nil
+	}
+	if err != nil {
+		return ig, err
+	}
+	if err := config.DecodeStrict(data, &ig); err != nil {
+		return ig, fmt.Errorf("%s: %w", IgnoreFile, err)
+	}
+	return ig, nil
 }

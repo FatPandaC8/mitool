@@ -106,3 +106,15 @@ func TestTable(t *testing.T) {
 		t.Fatalf("unexpected table:\n%s", out.String())
 	}
 }
+
+func TestChooseCaseSensitiveKeys(t *testing.T) {
+	choices := []Choice{{Key: "a", Label: "add"}, {Key: "A", Label: "Add all"}, {Key: "i", Label: "ignore"}}
+	for in, want := range map[string]string{"a\n": "a", "A\n": "A", "I\n": "i", "add\n": "a", "ADD ALL\n": "A"} {
+		var errw strings.Builder
+		u := New(strings.NewReader(in), &strings.Builder{}, &errw, true)
+		got, err := u.Choose("?", choices, "")
+		if err != nil || got != want {
+			t.Errorf("%q → %q, %v; want %q", in, got, err, want)
+		}
+	}
+}

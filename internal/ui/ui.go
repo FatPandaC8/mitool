@@ -161,12 +161,18 @@ func (u *UI) Choose(question string, choices []Choice, def string) (string, erro
 		if err != nil {
 			return "", err
 		}
-		ans = strings.ToLower(ans)
 		if ans == "" && def != "" {
 			return def, nil
 		}
+		// An exact key wins, so "a" and "A" can mean different things.
 		for _, c := range choices {
-			if ans == strings.ToLower(c.Key) || ans == strings.ToLower(c.Label) {
+			if ans == c.Key {
+				return c.Key, nil
+			}
+		}
+		low := strings.ToLower(ans)
+		for _, c := range choices {
+			if low == strings.ToLower(c.Key) || low == strings.ToLower(c.Label) {
 				return c.Key, nil
 			}
 		}

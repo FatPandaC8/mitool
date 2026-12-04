@@ -11,6 +11,19 @@ git -C ~/mitool-state commit -m "dotfiles"
 git -C ~/mitool-state push -u origin main
 ```
 
+Then record installed software:
+
+```sh
+mitool capture        # asks per repository/package: add, ignore, later
+```
+
+capture proposes third-party apt repositories and manually installed
+packages, minus what the installer put there (from
+`/var/log/installer/initial-status.gz`), bootloader/kernel/library noise and
+anything in `ignore.yaml`. Packages installed from a `.deb` file can only be
+ignored or left for later: apt cannot install them on another machine.
+Without a terminal, capture just lists what it found (exit 2 if anything).
+
 `init` is safe to run again. It moves `~/.config/mitool/config.yaml` into
 the repo (group `mitool`) so a restore brings mitool's settings back too.
 
@@ -19,6 +32,7 @@ the repo (group `mitool`) so a restore brings mitool's settings back too.
 ```sh
 mitool doctor        # exit 0 fine, 2 drift, 1 broken
 mitool plan          # what apply would change; changes nothing
+mitool capture       # record newly installed software
 mitool apply         # shows the plan, asks once, then changes things
 ```
 

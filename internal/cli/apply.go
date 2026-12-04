@@ -11,15 +11,36 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/FatPandaC8/mitool/internal/reconcile"
+	"github.com/FatPandaC8/mitool/internal/resource/apt"
 	"github.com/FatPandaC8/mitool/internal/resource/dotfile"
 	"github.com/FatPandaC8/mitool/internal/state"
+	"github.com/FatPandaC8/mitool/internal/sys"
 )
 
-func buildPlan(app *App, st *state.State) reconcile.Plan {
+func (a *App) aptPlanner() apt.Planner {
+	return apt.Planner{FS: apt.FS{Root: a.Root}, Sys: a.Sys}
+}
+
+// hasApt reports whether this is a dpkg-based system (apt resources are
+// skipped elsewhere, keeping mitool usable for dotfiles anywhere).
+func (a *App) hasApt() bool { return sys.Has(a.Sys, "dpkg-query") }
+
+func buildPlan(ctx context.Context, app *App, st *state.State) (reconcile.Plan, error) {
 	var p reconcile.Plan
+	if len(st.Repos())+len(st.Packages()) > 0 {
+		if !app.hasApt() {
+			p.Problems = append(p.Problems, reconcile.Problem{Subject: "apt", Msg: "the state repo lists apt packages but this system has no dpkg/apt"})
+		} else {
+			ap, err := app.aptPlanner().Plan(ctx, st)
+			if err != nil {
+				return p, err
+			}
+			p.Add(ap)
+		}
+	}
 	p.Add(dotfile.Plan(st, app.Paths.Home))
 	p.Sort()
-	return p
+	return p, nil
 }
 
 func renderPlan(w io.Writer, p reconcile.Plan) {
@@ -62,7 +83,10 @@ make. Exit status: 0 nothing to do, 2 changes pending, 1 problems.`,
 			if err != nil {
 				return err
 			}
-			p := buildPlan(app, st)
+			p, err := buildPlan(cmd.Context(), app, st)
+			if err != nil {
+				return err
+			}
 			if p.Empty() {
 				app.UI.Printf("nothing to do: this machine matches the state repo\n")
 				return nil
@@ -97,7 +121,10 @@ the others; a summary follows and everything is written to
 }
 
 func runApply(ctx context.Context, app *App, st *state.State) error {
-	p := buildPlan(app, st)
+	p, err := buildPlan(ctx, app, st)
+	if err != nil {
+		return err
+	}
 	if p.Empty() {
 		app.UI.Printf("nothing to do: this machine matches the state repo\n")
 		return nil

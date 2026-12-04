@@ -47,7 +47,7 @@ fresh install from it. It also ships a few everyday tools (top, port, note).`,
 			root.AddCommand(c)
 		}
 	}
-	add("state", newInitCmd(app), newBootstrapCmd(app), newDotfilesCmd(app), newDoctorCmd(app), newPlanCmd(app), newApplyCmd(app), newGithubCmd(app))
+	add("state", newInitCmd(app), newBootstrapCmd(app), newDotfilesCmd(app), newCaptureCmd(app), newDoctorCmd(app), newPlanCmd(app), newApplyCmd(app), newGithubCmd(app))
 	add("tools", newNoteCmd(app), newTopCmd(app), newPortCmd(app), newProcessCmd(app))
 	add("self", newVersionCmd(), newUpgradeCmd(app), newUninstallCmd(app))
 	root.SetCompletionCommandGroupID("self")

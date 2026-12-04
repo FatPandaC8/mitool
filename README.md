@@ -49,6 +49,7 @@ mitool bootstrap <git-url>     Fresh install: clone your state repo and apply it
 mitool dotfiles add <path>...  Keep files in the state repo, symlinked back (secrets are refused/asked)
 mitool dotfiles rm <path>...   Stop managing dotfiles (they become regular files again)
 mitool dotfiles ls             Managed dotfiles and whether each is linked
+mitool capture                 Record installed apt repos/packages (asks: add / ignore / later)
 mitool doctor                  Check this machine against the state repo (exit 2 = drift)
 mitool plan                    Show what apply would change (changes nothing)
 mitool apply                   Make this machine match the state repo (shows the plan, asks once)
@@ -134,6 +135,7 @@ and [docs/commands.md](docs/commands.md) for the workflow:
 ```
 mitool init --remote git@github.com:you/mitool-state.git
 mitool dotfiles add ~/.bashrc ~/.gitconfig ~/.config/fcitx5
+mitool capture                      # apt repositories and packages
 git -C ~/mitool-state add -A && git -C ~/mitool-state commit -m dotfiles && git -C ~/mitool-state push -u origin main
 mitool doctor                       # later: what drifted, what is not pushed
 
@@ -169,8 +171,6 @@ mitool bootstrap git@github.com:you/mitool-state.git
 
 Towards v1.0 (the goal: move this machine from Kubuntu to Debian in one sitting):
 
-- apt packages and third-party repositories in the state repo, and
-  `capture` (find what is installed but not recorded yet)
 - scripts (escape hatch), GitHub identities as a state resource,
   out-of-band binaries detection
 
