@@ -42,6 +42,20 @@ type Manifest struct {
 type Group struct {
 	Apt      *Apt      `yaml:"apt,omitempty"`
 	Dotfiles []Dotfile `yaml:"dotfiles,omitempty"`
+	Scripts  []Script  `yaml:"scripts,omitempty"`
+}
+
+// Script is the escape hatch for anything mitool has no resource for: a
+// shell check (exit 0 = already done; must change nothing) and the shell
+// commands that do it. Scripts run last, in declaration order, as your user
+// (use sudo inside when needed), from the state repo's directory.
+type Script struct {
+	Name string `yaml:"name"`
+	// Covers names what the script installs (package names, or programs as
+	// capture shows them, e.g. ~/.local/bin/gh) so capture stops asking.
+	Covers []string `yaml:"covers,omitempty"`
+	Check  string   `yaml:"check"`
+	Apply  string   `yaml:"apply"`
 }
 
 // Apt lists third-party repositories and packages.
@@ -78,6 +92,10 @@ type Ignore struct {
 		Packages []string `yaml:"packages,omitempty"`
 		Repos    []string `yaml:"repos,omitempty"`
 	} `yaml:"apt,omitempty"`
+	Dotfiles []string `yaml:"dotfiles,omitempty"`
+	// Binaries are programs installed outside apt (keys as capture shows
+	// them, e.g. ~/.local/bin/gh or /opt/Foo).
+	Binaries []string `yaml:"binaries,omitempty"`
 }
 
 // Dotfile is a file or directory under $HOME kept in the repo and
@@ -218,6 +236,16 @@ func (r Repo) Load() (*State, error) {
 			continue
 		}
 		errs = append(errs, validateApt(name, g.Apt, owner)...)
+		for _, sc := range g.Scripts {
+			if err := ValidateScript(sc); err != nil {
+				errs = append(errs, fmt.Errorf("groups/%s.yaml: %w", name, err))
+			}
+			key := "script " + sc.Name
+			if prev, ok := owner[key]; ok {
+				errs = append(errs, fmt.Errorf("%s is listed in both groups/%s.yaml and groups/%s.yaml", key, prev, name))
+			}
+			owner[key] = name
+		}
 		for _, d := range g.Dotfiles {
 			if err := ValidateDotfilePath(d.Path); err != nil {
 				errs = append(errs, fmt.Errorf("groups/%s.yaml: %w", name, err))
@@ -393,4 +421,71 @@ func (r Repo) LoadIgnore() (Ignore, error) {
 		return ig, fmt.Errorf("%s: %w", IgnoreFile, err)
 	}
 	return ig, nil
+}
+
+// ValidateScript checks a script entry.
+func ValidateScript(sc Script) error {
+	if !repoName.MatchString(sc.Name) {
+		return fmt.Errorf("script %q: name must be lowercase letters, digits, . _ -", sc.Name)
+	}
+	if strings.TrimSpace(sc.Check) == "" || strings.TrimSpace(sc.Apply) == "" {
+		return fmt.Errorf("script %s: check and apply are both required (check keeps apply from running twice)", sc.Name)
+	}
+	return nil
+}
+
+// ScriptEntry is a script with its group.
+type ScriptEntry struct {
+	Script
+	Group string
+}
+
+// Scripts lists scripts in group order, then declaration order.
+func (s *State) Scripts() []ScriptEntry {
+	var out []ScriptEntry
+	for _, g := range s.Groups {
+		for _, sc := range g.Scripts {
+			out = append(out, ScriptEntry{Script: sc, Group: g.Name})
+		}
+	}
+	return out
+}
+
+// Covered is everything scripts say they install.
+func (s *State) Covered() map[string]bool {
+	out := map[string]bool{}
+	for _, sc := range s.Scripts() {
+		for _, c := range sc.Covers {
+			out[c] = true
+		}
+	}
+	return out
+}
+
+// HasScript reports whether a script name is taken.
+func (s *State) HasScript(name string) bool {
+	for _, sc := range s.Scripts() {
+		if sc.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+var nonName = regexp.MustCompile(`[^a-z0-9._-]+`)
+
+// ScriptName turns any label into a valid, unused script name.
+func (s *State) ScriptName(label string) string {
+	base := strings.Trim(nonName.ReplaceAllString(strings.ToLower(label), "-"), "-.")
+	if base == "" {
+		base = "script"
+	}
+	if len(base) > 50 {
+		base = base[:50]
+	}
+	name := base
+	for i := 2; s.HasScript(name); i++ {
+		name = fmt.Sprintf("%s-%d", base, i)
+	}
+	return name
 }

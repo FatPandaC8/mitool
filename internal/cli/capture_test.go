@@ -24,6 +24,9 @@ func TestCapture(t *testing.T) {
 		_ = os.MkdirAll(filepath.Join(root, filepath.Dir(p)), 0o755)
 		_ = os.WriteFile(filepath.Join(root, p), []byte(body), 0o644)
 	}
+	_ = os.MkdirAll(filepath.Join(home, ".local/bin"), 0o755)
+	_ = os.WriteFile(filepath.Join(home, ".local/bin/tool"), []byte("\x7fELF"), 0o755)
+	_ = os.WriteFile(filepath.Join(home, ".tmux.conf"), []byte("set -g mouse on\n"), 0o644)
 	if _, err := state.Init(filepath.Join(home, "mitool-state")); err != nil {
 		t.Fatal(err)
 	}
@@ -45,29 +48,35 @@ func TestCapture(t *testing.T) {
 	if code != ExitDrift || !strings.Contains(out, "apt repo docker") || strings.Contains(out, "grub-pc") {
 		t.Fatalf("listing: %d\n%s", code, out)
 	}
-	// docker: add · acpi: ignore · obsidian (.deb): later · ripgrep: add all remaining.
-	code, out = run("a\ni\nl\nA\n", true)
+	// docker: add · acpi: ignore · obsidian (.deb): script stub · ripgrep: add ·
+	// tree: later · ~/.local/bin/tool: script stub · ~/.tmux.conf: add.
+	code, out = run("a\ni\ns\na\nl\ns\na\n", true)
 	if code != 0 {
 		t.Fatalf("capture: %d\n%s", code, out)
 	}
 	_, debPrompt, _ := strings.Cut(out, "package obsidian")
 	debPrompt, _, _ = strings.Cut(debPrompt, "\n(")
-	if !strings.Contains(debPrompt, "installed from a .deb file") || strings.Contains(debPrompt, "[a]dd") {
-		t.Fatalf("a .deb package must not offer add:\n%s", debPrompt)
+	if !strings.Contains(debPrompt, "installed from a .deb file") || strings.Contains(debPrompt, "[a]dd") || !strings.Contains(debPrompt, "[s]cript") {
+		t.Fatalf("a .deb package must offer a script, not add:\n%s", debPrompt)
 	}
 	g, _ := os.ReadFile(filepath.Join(home, "mitool-state/groups/dev.yaml"))
 	ig, _ := os.ReadFile(filepath.Join(home, "mitool-state/ignore.yaml"))
 	key, _ := os.ReadFile(filepath.Join(home, "mitool-state/apt-keys/docker.asc"))
-	if !strings.Contains(string(g), "name: docker") || !strings.Contains(string(g), "'{codename}'") ||
-		!strings.Contains(string(g), "- ripgrep") || !strings.Contains(string(g), "- tree") || strings.Contains(string(g), "obsidian") {
-		t.Fatalf("groups/dev.yaml:\n%s\n%s", g, out)
+	for _, want := range []string{"name: docker", "'{codename}'", "- ripgrep", "name: obsidian", "covers: [obsidian]", "dpkg-query -W", "covers: [~/.local/bin/tool]", "name: local-bin-tool",
+		`test -x "$HOME/.local/bin/tool"`, "path: ~/.tmux.conf", "is a stub"} {
+		if !strings.Contains(string(g), want) {
+			t.Errorf("groups/dev.yaml lacks %q:\n%s", want, g)
+		}
 	}
-	if !strings.Contains(string(ig), "- acpi") || len(key) == 0 {
-		t.Fatalf("ignore.yaml:\n%s key=%q", ig, key)
+	if strings.Contains(string(g), "- tree") || !strings.Contains(string(ig), "- acpi") || len(key) == 0 {
+		t.Fatalf("groups/dev.yaml:\n%s\nignore.yaml:\n%s", g, ig)
+	}
+	if fi, err := os.Lstat(filepath.Join(home, ".tmux.conf")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("~/.tmux.conf must now be managed")
 	}
 	// Next time only the item left for later is asked about.
 	code, out = run("", false)
-	if code != ExitDrift || strings.TrimSpace(out) != "package obsidian" {
+	if code != ExitDrift || strings.TrimSpace(out) != "package tree" {
 		t.Fatalf("second listing: %d %q", code, out)
 	}
 }

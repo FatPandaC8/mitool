@@ -11,18 +11,32 @@ git -C ~/mitool-state commit -m "dotfiles"
 git -C ~/mitool-state push -u origin main
 ```
 
-Then record installed software:
+Then record the rest of the machine:
 
 ```sh
-mitool capture        # asks per repository/package: add, ignore, later
+mitool capture        # asks per item: add, script, ignore, later
 ```
 
-capture proposes third-party apt repositories and manually installed
-packages, minus what the installer put there (from
-`/var/log/installer/initial-status.gz`), bootloader/kernel/library noise and
-anything in `ignore.yaml`. Packages installed from a `.deb` file can only be
-ignored or left for later: apt cannot install them on another machine.
-Without a terminal, capture just lists what it found (exit 2 if anything).
+capture proposes:
+
+- third-party apt repositories and manually installed packages, minus what
+  the installer put there (from `/var/log/installer/initial-status.gz`) and
+  bootloader/kernel/library noise;
+- programs installed outside apt: `~/.local/bin`, `~/go/bin`,
+  `~/.cargo/bin`, `/usr/local/bin`, `/opt` (grouped by origin, e.g. all pip
+  scripts in `~/.local/bin` as one item);
+- common dotfiles that exist but are not managed yet (shell, git, tmux,
+  editors, fcitx5, Openbox, KDE…).
+
+Answers: `a` add to the group (`-g`, default `main`), `s` add a script stub
+(for `.deb` packages and downloaded programs, which apt cannot reinstall),
+`i` ignore from now on, `l` ask again next time, `A`/`I` add/ignore all the
+remaining items, `q` stop. A script stub fails on apply until you write its
+install commands in `groups/<group>.yaml` (see [manifest.md](manifest.md#scripts)).
+
+Anything in `ignore.yaml` or listed under a script's `covers` is not
+proposed again. Without a terminal, capture just lists what it found (exit 2
+if anything).
 
 `init` is safe to run again. It moves `~/.config/mitool/config.yaml` into
 the repo (group `mitool`) so a restore brings mitool's settings back too.
