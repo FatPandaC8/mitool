@@ -14,7 +14,10 @@ trap 'kill "$pid" 2>/dev/null || true; rm -rf "$srv"' EXIT
 mkdir -p "$srv/latest/download" "$srv/bad/latest/download"
 cp "$dist"/mitool_linux_*.tar.gz "$dist/checksums.txt" "$srv/latest/download/"
 cp "$dist"/mitool_linux_*.tar.gz "$srv/bad/latest/download/"
-sed 's/^./0/' "$dist/checksums.txt" >"$srv/bad/latest/download/checksums.txt"
+# Flip the first hex digit of every hash (always a change, unlike forcing a
+# fixed digit, which is a no-op for hashes that already start with it).
+awk '{ c = substr($1, 1, 1); print (c == "0" ? "1" : "0") substr($1, 2) "  " $2 }' \
+	"$dist/checksums.txt" >"$srv/bad/latest/download/checksums.txt"
 (cd "$srv" && exec python3 -m http.server "$port" --bind 127.0.0.1) >/dev/null 2>&1 &
 pid=$!
 sleep 1

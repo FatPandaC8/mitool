@@ -56,7 +56,7 @@ func CleanFolder(folder string) (string, error) {
 		case p == "" || p == ".":
 			continue
 		case p == "..":
-			return "", fmt.Errorf("folder %q may not contain ..", folder)
+			return "", fmt.Errorf("folder %q may not go up with \"..\"", folder)
 		case strings.HasPrefix(p, "."):
 			return "", fmt.Errorf("folder %q: hidden folders like %s are not for notes", folder, p)
 		}
