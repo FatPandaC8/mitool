@@ -93,3 +93,77 @@ func TestInitConfigOutsideHome(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBootstrapPrivateRepoOverSSH(t *testing.T) {
+	home := t.TempDir()
+	f := &sys.Fake{}
+	f.On("git ls-remote", "", 128) // needs a login
+	f.OnFunc("ssh-keygen", func(c sys.Cmd) (sys.Result, error) {
+		key := c.Args[len(c.Args)-1]
+		_ = os.WriteFile(key, []byte("private"), 0o600)
+		return sys.Result{}, os.WriteFile(key+".pub", []byte("ssh-ed25519 AAAAnew u@box\n"), 0o644)
+	})
+	logins := 0
+	f.OnFunc("ssh -F none", func(sys.Cmd) (sys.Result, error) {
+		logins++
+		if logins <= 2 { // before the paste, then after the first Enter
+			return sys.Result{Stderr: []byte("git@github.com: Permission denied (publickey).")}, nil
+		}
+		return sys.Result{Stderr: []byte("Hi me! You've successfully authenticated, but GitHub does not provide shell access.")}, nil
+	})
+	var cloned sys.Cmd
+	f.OnFunc("git clone", func(c sys.Cmd) (sys.Result, error) {
+		cloned = c
+		_, err := state.Init(c.Args[2])
+		return sys.Result{}, err
+	})
+	var out, errw bytes.Buffer
+	// Answers: create the key? y; Enter before it is on GitHub; Enter again.
+	app := &App{UI: ui.New(strings.NewReader("y\n\n\n"), &out, &errw, true), Sys: f,
+		Paths: config.PathsFor(home, func(string) string { return "" })}
+	r := NewRoot(app)
+	r.SetArgs([]string{"bootstrap", "me/state"})
+	if code := report(app.UI, r.ExecuteContext(context.Background())); code != 0 {
+		t.Fatalf("%d\n%s%s", code, out.String(), errw.String())
+	}
+	all := out.String() + errw.String()
+	for _, want := range []string{"me/state needs a login", "ssh-ed25519 AAAAnew u@box", "does not accept the key yet", "signed in to GitHub as me", "nothing to do"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("output lacks %q:\n%s", want, all)
+		}
+	}
+	if cloned.Args[1] != "git@github.com:me/state.git" || len(cloned.Env) != 1 || !strings.Contains(cloned.Env[0], ".ssh/id_ed25519") {
+		t.Fatalf("clone = %+v", cloned)
+	}
+	if fi, err := os.Stat(filepath.Join(home, ".ssh")); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("~/.ssh: %v %v", fi, err)
+	}
+}
+
+func TestBootstrapAliasURL(t *testing.T) {
+	home := t.TempDir()
+	key := filepath.Join(home, ".ssh/id_ed25519")
+	_ = os.MkdirAll(filepath.Dir(key), 0o700)
+	_ = os.WriteFile(key, []byte("k"), 0o600)
+	_ = os.WriteFile(key+".pub", []byte("ssh-ed25519 AAAA u@box\n"), 0o644)
+	f := &sys.Fake{}
+	f.On("git ls-remote", "", 128) // ssh: Could not resolve hostname github-personal
+	f.On("ssh -F none", "Hi me! You've successfully authenticated, but GitHub does not provide shell access.", 1)
+	f.OnFunc("git clone", func(c sys.Cmd) (sys.Result, error) {
+		if c.Args[1] != "git@github.com:me/state.git" {
+			t.Errorf("clone from %s", c.Args[1])
+		}
+		_, err := state.Init(c.Args[2])
+		return sys.Result{}, err
+	})
+	var out, errw bytes.Buffer
+	app := &App{UI: ui.New(strings.NewReader(""), &out, &errw, true), Sys: f, Paths: config.PathsFor(home, func(string) string { return "" })}
+	r := NewRoot(app)
+	r.SetArgs([]string{"bootstrap", "git@github-personal:me/state.git"})
+	if code := report(app.UI, r.ExecuteContext(context.Background())); code != 0 {
+		t.Fatalf("%d\n%s%s", code, out.String(), errw.String())
+	}
+	if !strings.Contains(strings.Join(f.Commands(), "\n"), "remote set-url origin git@github-personal:me/state.git") {
+		t.Fatalf("origin not set back to the alias:\n%s", strings.Join(f.Commands(), "\n"))
+	}
+}

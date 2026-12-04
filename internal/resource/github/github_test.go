@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -121,7 +122,7 @@ func TestTwoAccounts(t *testing.T) {
 	got := summaries(p)
 	for _, want := range []string{
 		"github personal: generate SSH key ~/.ssh/id_ed25519_mitool_personal",
-		"github personal: add the public key to GitHub account me (gh)",
+		"github personal: add the public key to GitHub account me",
 		"github work: generate SSH key",
 		"~/.ssh/config: write mitool's github block",
 		"git identity: set global user.name/user.email to me <me@example.org> (was Old <old@example.org>)",
@@ -138,7 +139,7 @@ func TestTwoAccounts(t *testing.T) {
 	apply(t, m, p)
 
 	cfg, _ := os.ReadFile(filepath.Join(m.Home, ".ssh/config"))
-	for _, want := range []string{"Host github.com\n    IdentityFile ~/.ssh/id_ed25519_mitool_personal", "Host github-work\n    HostName github.com", "# END MITOOL github\n\nHost *\n"} {
+	for _, want := range []string{"Host github.com github-personal\n    HostName github.com\n    User git\n    IdentityFile ~/.ssh/id_ed25519_mitool_personal", "Host github-work\n    HostName github.com", "# END MITOOL github\n\nHost *\n"} {
 		if !strings.Contains(string(cfg), want) {
 			t.Errorf("ssh config lacks %q:\n%s", want, cfg)
 		}
@@ -201,8 +202,8 @@ func TestSingleAccountKeepsExistingKey(t *testing.T) {
 	}
 	apply(t, m, p)
 	cfg, _ := os.ReadFile(filepath.Join(m.Home, ".ssh/config"))
-	if strings.Contains(string(cfg), "github-") || !strings.Contains(string(cfg), "IdentityFile ~/.ssh/id_ed25519\n") {
-		t.Fatalf("one account needs no alias:\n%s", cfg)
+	if strings.Count(string(cfg), "Host ") != 1 || !strings.Contains(string(cfg), "Host github.com github-me\n") || !strings.Contains(string(cfg), "IdentityFile ~/.ssh/id_ed25519\n") {
+		t.Fatalf("one account: one Host entry, github.com plus its alias:\n%s", cfg)
 	}
 
 	// Key removed from GitHub, no gh: apply explains how to add it by hand.
@@ -245,5 +246,58 @@ func TestRewriteRemote(t *testing.T) {
 		if got != want || ok != (want != "") {
 			t.Errorf("RewriteRemote(%q) = %q, %v", in, got, ok)
 		}
+	}
+}
+
+func TestPasteKey(t *testing.T) {
+	key := filepath.Join(t.TempDir(), "id")
+	_ = os.WriteFile(key+".pub", []byte("ssh-ed25519 AAAAkey me@box\n"), 0o644)
+	answers := []string{
+		"git@github.com: Permission denied (publickey).",
+		"Hi someone-else! You've successfully authenticated, but GitHub does not provide shell access.",
+		"Hi Me! You've successfully authenticated, but GitHub does not provide shell access.",
+	}
+	f := &sys.Fake{}
+	calls := 0
+	f.OnFunc("ssh -F none -T -i "+key, func(sys.Cmd) (sys.Result, error) {
+		calls++
+		return sys.Result{Stderr: []byte(answers[calls-1])}, nil
+	})
+	var out strings.Builder
+	waits := 0
+	login, err := PasteKey(context.Background(), f, &out, key, "me", func(string) (bool, error) { waits++; return true, nil })
+	if err != nil || login != "Me" || waits != 3 {
+		t.Fatalf("login %q err %v waits %d", login, err, waits)
+	}
+	for _, want := range []string{"https://github.com/settings/ssh/new (signed in as me)", "ssh-ed25519 AAAAkey me@box",
+		"does not accept the key yet: git@github.com: Permission denied", "added to someone-else, not me", "GitHub accepts the key (account Me)"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	// Skipping stops without logging in.
+	calls = 0
+	if _, err := PasteKey(context.Background(), f, nil, key, "me", func(string) (bool, error) { return false, nil }); !errors.Is(err, ErrSkipped) || calls != 0 {
+		t.Fatalf("skip: %v, %d ssh calls", err, calls)
+	}
+}
+
+func TestUploadWaitsWithoutGh(t *testing.T) {
+	m, st, fake, _ := setup(t, "github:\n  - {name: me, user: me, email: me@example.org}\n")
+	fake.Paths = map[string]bool{"ssh": true} // no gh
+	fake.OnFunc("ssh -F none", func(sys.Cmd) (sys.Result, error) {
+		return sys.Result{Stderr: []byte("Hi me! You've successfully authenticated, but GitHub does not provide shell access.")}, nil
+	})
+	var out strings.Builder
+	prompts := 0
+	env := &reconcile.Env{Home: m.Home, Sys: m.Sys, Backup: reconcile.NewBackup(t.TempDir(), m.Home, time.Now()), Out: &out,
+		Wait: func(string) (bool, error) { prompts++; return true, nil }}
+	for _, r := range reconcile.Execute(context.Background(), m.Plan(context.Background(), st), env, nil) {
+		if r.Err != nil {
+			t.Fatalf("%s: %v", r.Action.Summary, r.Err)
+		}
+	}
+	if prompts != 1 || !strings.Contains(out.String(), "ssh-ed25519 ") {
+		t.Fatalf("prompts %d, output:\n%s", prompts, out.String())
 	}
 }

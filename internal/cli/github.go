@@ -135,7 +135,11 @@ their dirs (e.g. ~/work) or in a repository after mitool github use.`,
 				if ghres.Host(st, a.GitHubAccount) == "github.com" {
 					where = "everywhere else"
 				}
-				rows = append(rows, []string{a.Name, a.User, a.Email, ghres.Host(st, a.GitHubAccount), a.KeyPath(), where})
+				host := "github-" + a.Name
+				if ghres.Host(st, a.GitHubAccount) == "github.com" {
+					host = "github.com, " + host
+				}
+				rows = append(rows, []string{a.Name, a.User, a.Email, host, a.KeyPath(), where})
 			}
 			app.UI.Table([]string{"NAME", "LOGIN", "EMAIL", "HOST", "KEY", "USED IN"}, rows)
 			return nil

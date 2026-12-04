@@ -2,15 +2,18 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/user"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	ghres "github.com/FatPandaC8/mitool/internal/resource/github"
 	"github.com/FatPandaC8/mitool/internal/state"
 	"github.com/FatPandaC8/mitool/internal/sys"
 )
@@ -46,24 +49,22 @@ is safe: an existing clone is reused.`,
 					return fmt.Errorf("%s exists and is not a mitool state repo; move it away or use --path", app.short(root))
 				}
 				if !sys.Has(app.Sys, "git") {
-					if err := app.checkSudo(ctx); err != nil {
+					if err := app.aptInstall(ctx, "git is not installed", "git"); err != nil {
 						return err
-					}
-					if err := app.confirm("git is not installed. Install it now (sudo apt-get install git)?"); err != nil {
-						return err
-					}
-					for _, c := range []sys.Cmd{
-						{Name: "apt-get", Args: []string{"update"}, Sudo: true, Interactive: true},
-						{Name: "apt-get", Args: []string{"install", "-y", "git"}, Sudo: true, Interactive: true},
-					} {
-						if _, err := app.Sys.Run(ctx, c); err != nil {
-							return err
-						}
 					}
 				}
-				app.UI.Printf("cloning %s into %s\n", url, app.short(root))
-				if _, err := app.Sys.Run(ctx, sys.Cmd{Name: "git", Args: []string{"clone", url, root}, Interactive: true}); err != nil {
+				src, env, origin, err := app.cloneSource(ctx, url)
+				if err != nil {
+					return err
+				}
+				app.UI.Printf("cloning %s into %s\n", src, app.short(root))
+				if _, err := app.Sys.Run(ctx, sys.Cmd{Name: "git", Args: []string{"clone", src, root}, Env: env, Interactive: true}); err != nil {
 					return fmt.Errorf("git clone: %w", err)
+				}
+				if origin != "" {
+					if _, err := app.Sys.Run(ctx, sys.Cmd{Name: "git", Args: []string{"-C", root, "remote", "set-url", "origin", origin}}); err != nil {
+						return err
+					}
 				}
 				if err := os.Chmod(root, 0o700); err != nil {
 					return err
@@ -141,4 +142,88 @@ func inAdminGroup() bool {
 		}
 	}
 	return false
+}
+
+// aptInstall installs packages after checking sudo and asking.
+func (a *App) aptInstall(ctx context.Context, why string, pkgs ...string) error {
+	if err := a.checkSudo(ctx); err != nil {
+		return err
+	}
+	if err := a.confirm(fmt.Sprintf("%s. Install it now (sudo apt-get install %s)?", why, strings.Join(pkgs, " "))); err != nil {
+		return err
+	}
+	for _, c := range []sys.Cmd{
+		{Name: "apt-get", Args: []string{"update"}, Sudo: true, Interactive: true},
+		{Name: "apt-get", Args: append([]string{"install", "-y"}, pkgs...), Sudo: true, Interactive: true},
+	} {
+		if _, err := a.Sys.Run(ctx, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var githubURL = regexp.MustCompile(`^(?:https://github\.com/|ssh://git@github\.com/|git@(github\.com|github-[A-Za-z0-9._-]+):)([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9._-]+?)(?:\.git)?/?$`)
+
+// cloneSource decides how to clone url. A GitHub repository that cannot be
+// read as it is (a private one, or an ssh host alias such as
+// git@github-personal:… that this fresh machine does not know yet) is cloned
+// from git@github.com with ~/.ssh/id_ed25519: mitool creates the key if
+// needed and waits while the user adds it on github.com, so no token or gh
+// is needed. It returns the URL to clone, extra environment for git, and
+// the origin URL to set afterwards ("" to keep the cloned one).
+func (a *App) cloneSource(ctx context.Context, url string) (src string, env []string, origin string, err error) {
+	m := githubURL.FindStringSubmatch(url)
+	if m == nil || a.canRead(ctx, url) {
+		return url, nil, "", nil
+	}
+	owner, repo := m[2], m[3]
+	if strings.HasPrefix(m[1], "github-") {
+		a.UI.Infof("%s is an ssh alias this machine does not have yet (mitool apply writes it): cloning from github.com with your SSH key", m[1])
+		origin = url
+	} else {
+		a.UI.Infof("%s/%s needs a login (a private repository): cloning it over SSH", owner, repo)
+	}
+	if !sys.Has(a.Sys, "ssh") || !sys.Has(a.Sys, "ssh-keygen") {
+		if err := a.aptInstall(ctx, "ssh is not installed", "openssh-client"); err != nil {
+			return "", nil, "", err
+		}
+	}
+	key := filepath.Join(a.Paths.Home, ".ssh", "id_ed25519")
+	if !exists(key) {
+		if err := a.confirm("Create the SSH key ~/.ssh/id_ed25519 and add it to your GitHub account?"); err != nil {
+			return "", nil, "", err
+		}
+		if err := os.MkdirAll(filepath.Dir(key), 0o700); err != nil {
+			return "", nil, "", err
+		}
+		comment := "mitool"
+		if u, err := user.Current(); err == nil {
+			host, _ := os.Hostname()
+			comment = u.Username + "@" + host
+		}
+		if _, err := a.Sys.Run(ctx, sys.Cmd{Name: "ssh-keygen", Args: []string{"-q", "-t", "ed25519", "-N", "", "-C", comment, "-f", key}}); err != nil {
+			return "", nil, "", err
+		}
+	}
+	login, _ := ghres.Login(ctx, a.Sys, key)
+	if login == "" {
+		if !a.UI.Interactive() {
+			return "", nil, "", errors.New("GitHub does not know ~/.ssh/id_ed25519 and there is no terminal to wait on; add ~/.ssh/id_ed25519.pub at https://github.com/settings/ssh/new and run this again")
+		}
+		if login, err = ghres.PasteKey(ctx, a.Sys, a.UI.Err, key, "", a.waitForUser); err != nil {
+			return "", nil, "", err
+		}
+	}
+	a.UI.Infof("signed in to GitHub as %s", login)
+	return "git@github.com:" + owner + "/" + repo + ".git", []string{"GIT_SSH_COMMAND=ssh -i '" + key + "' -o IdentitiesOnly=yes"}, origin, nil
+}
+
+// canRead reports whether git can read url without asking for a login.
+func (a *App) canRead(ctx context.Context, url string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	_, err := a.Sys.Run(ctx, sys.Cmd{Name: "git", Args: []string{"ls-remote", "--heads", url},
+		Env: []string{"GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never", "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o ConnectTimeout=15"}})
+	return err == nil
 }

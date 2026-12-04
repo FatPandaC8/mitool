@@ -3,10 +3,10 @@
 // managed block in ~/.ssh/config, the git identity that goes with each
 // account, and the key's registration on GitHub.
 //
-// With one account everything goes through github.com. With several, the
-// default account keeps github.com and the others get a host alias
-// (github-<name>); repositories under an account's dirs are switched to it
-// by a git include file (user + url.insteadOf).
+// Every account is reachable at the ssh host github-<name>; the default
+// account (the only one, or the one marked default) is also github.com.
+// Repositories under an account's dirs are switched to it by a git include
+// file (user + url.insteadOf).
 package github
 
 import (
@@ -70,7 +70,9 @@ func SSHBlock(st *state.State) string {
 	var b strings.Builder
 	b.WriteString(BlockBegin + "\n")
 	if d, ok := st.DefaultGitHub(); ok {
-		fmt.Fprintf(&b, "Host github.com\n    IdentityFile %s\n    IdentitiesOnly yes\n", d.KeyPath())
+		// The default account also answers to its own alias, so
+		// git@github-<name>:owner/repo works for every account.
+		fmt.Fprintf(&b, "Host github.com github-%s\n    HostName github.com\n    User git\n    IdentityFile %s\n    IdentitiesOnly yes\n", d.Name, d.KeyPath())
 	}
 	for _, a := range accs {
 		if Host(st, a.GitHubAccount) == "github.com" {
@@ -257,51 +259,113 @@ func fetchKeys(ctx context.Context, login string) ([]string, error) {
 
 func (m Manager) uploadAction(a state.GitHubAccount) reconcile.Action {
 	return reconcile.Action{Phase: reconcile.PhaseGit, Subject: "github " + a.Name,
-		Summary: "add the public key to GitHub account " + a.User + " (gh)",
-		Do:      func(ctx context.Context, env *reconcile.Env) error { return m.upload(ctx, a) }}
+		Summary: "add the public key to GitHub account " + a.User,
+		Do:      func(ctx context.Context, env *reconcile.Env) error { return m.upload(ctx, env, a) }}
 }
 
-// upload registers the key with gh, using the token of the account's own
-// login so that a gh logged into several accounts picks the right one.
-func (m Manager) upload(ctx context.Context, a state.GitHubAccount) error {
-	pub := m.abs(a.KeyPath()) + ".pub"
-	data, err := os.ReadFile(pub)
+// upload registers the key: through gh when it is logged in as the
+// account's own login (so a gh with several accounts picks the right one),
+// otherwise by showing the key and waiting while the user pastes it on
+// github.com.
+func (m Manager) upload(ctx context.Context, env *reconcile.Env, a state.GitHubAccount) error {
+	key := m.abs(a.KeyPath())
+	if sys.Has(m.Sys, "gh") {
+		token, err := sys.Output(ctx, m.Sys, sys.Cmd{Name: "gh", Args: []string{"auth", "token", "--hostname", "github.com", "--user", a.User}})
+		if err == nil && token != "" {
+			title := "mitool " + a.Name
+			if m.Hostname != "" {
+				title += " " + m.Hostname
+			}
+			if _, err := m.Sys.Run(ctx, sys.Cmd{Name: "gh", Args: []string{"ssh-key", "add", key + ".pub", "--title", title, "--type", "authentication"},
+				Env: []string{"GH_TOKEN=" + token}}); err != nil {
+				return fmt.Errorf("%w\n(if the token lacks the admin:public_key scope: gh auth refresh -h github.com -s admin:public_key)", err)
+			}
+			return m.verify(ctx, a)
+		}
+	}
+	if env != nil && env.Wait != nil {
+		_, err := PasteKey(ctx, m.Sys, env.Out, key, a.User, env.Wait)
+		return err
+	}
+	pub, err := os.ReadFile(key + ".pub")
 	if err != nil {
 		return err
 	}
-	byHand := fmt.Sprintf("add it by hand at https://github.com/settings/ssh/new (signed in as %s), then run mitool apply again:\n%s", a.User, strings.TrimSpace(string(data)))
-	if !sys.Has(m.Sys, "gh") {
-		return fmt.Errorf("gh is not installed: %s", byHand)
-	}
-	token, err := sys.Output(ctx, m.Sys, sys.Cmd{Name: "gh", Args: []string{"auth", "token", "--hostname", "github.com", "--user", a.User}})
-	if err != nil || token == "" {
-		return fmt.Errorf("gh is not logged in as %s (gh auth login): %s", a.User, byHand)
-	}
-	title := "mitool " + a.Name
-	if m.Hostname != "" {
-		title += " " + m.Hostname
-	}
-	if _, err := m.Sys.Run(ctx, sys.Cmd{Name: "gh", Args: []string{"ssh-key", "add", pub, "--title", title, "--type", "authentication"},
-		Env: []string{"GH_TOKEN=" + token}}); err != nil {
-		return fmt.Errorf("%w\n(if the token lacks the admin:public_key scope: gh auth refresh -h github.com -s admin:public_key)", err)
-	}
-	return m.verify(ctx, a)
+	return fmt.Errorf("add the key at https://github.com/settings/ssh/new (signed in as %s), then run mitool apply again:\n%s", a.User, strings.TrimSpace(string(pub)))
 }
 
 var greeting = regexp.MustCompile(`Hi ([A-Za-z0-9-]+)! You've successfully authenticated`)
 
-// verify logs in over ssh with the key alone. It also records GitHub's host
-// key in known_hosts (accept-new), so the first git clone does not ask.
-func (m Manager) verify(ctx context.Context, a state.GitHubAccount) error {
-	res, _ := m.Sys.Run(ctx, sys.Cmd{Name: "ssh", Args: []string{"-F", "none", "-T", "-i", m.abs(a.KeyPath()),
+// Login logs in to GitHub over ssh with key alone (no ssh config, no other
+// identities) and returns the account the key belongs to, or "" and what
+// ssh said. It records GitHub's host key in known_hosts (accept-new), so the
+// first git clone does not ask.
+func Login(ctx context.Context, r sys.Runner, key string) (login, out string) {
+	res, _ := r.Run(ctx, sys.Cmd{Name: "ssh", Args: []string{"-F", "none", "-T", "-i", key,
 		"-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "StrictHostKeyChecking=accept-new", "git@github.com"}})
-	out := strings.TrimSpace(string(res.Stdout) + string(res.Stderr))
-	g := greeting.FindStringSubmatch(out)
+	out = strings.TrimSpace(string(res.Stdout) + string(res.Stderr))
+	if g := greeting.FindStringSubmatch(out); g != nil {
+		return g[1], out
+	}
+	return "", out
+}
+
+// ErrSkipped is returned when the user chose not to add the key now.
+var ErrSkipped = errors.New("skipped")
+
+// PasteKey shows the public key of key and waits while the user adds it on
+// github.com, then checks with ssh that GitHub accepts it (as wantUser, when
+// given). wait shows a prompt and returns false when the user skips.
+func PasteKey(ctx context.Context, r sys.Runner, w io.Writer, key, wantUser string, wait func(prompt string) (bool, error)) (string, error) {
+	pub, err := os.ReadFile(key + ".pub")
+	if err != nil {
+		return "", err
+	}
+	as := ""
+	if wantUser != "" {
+		as = " (signed in as " + wantUser + ")"
+	}
+	if w == nil {
+		w = io.Discard
+	}
+	fmt.Fprintf(w, "\nAdd this SSH key to GitHub: open https://github.com/settings/ssh/new%s,\npaste the line below as the key (any title), and save.\n\n%s\n\n", as, strings.TrimSpace(string(pub)))
+	for {
+		ok, err := wait("Press Enter once it is saved on GitHub (s = skip)")
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "", fmt.Errorf("%w: the key is not on GitHub yet; add it and run this again", ErrSkipped)
+		}
+		login, out := Login(ctx, r, key)
+		switch {
+		case login == "":
+			fmt.Fprintf(w, "GitHub does not accept the key yet: %s\n", lastLine(out))
+		case wantUser != "" && !strings.EqualFold(login, wantUser):
+			fmt.Fprintf(w, "The key was added to %s, not %s: remove it there and add it while signed in as %s.\n", login, wantUser, wantUser)
+		default:
+			fmt.Fprintf(w, "GitHub accepts the key (account %s).\n", login)
+			return login, nil
+		}
+	}
+}
+
+func lastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	if l := strings.TrimSpace(lines[len(lines)-1]); l != "" {
+		return l
+	}
+	return "no answer from github.com"
+}
+
+// verify checks that GitHub accepts the account's key as that account.
+func (m Manager) verify(ctx context.Context, a state.GitHubAccount) error {
+	login, out := Login(ctx, m.Sys, m.abs(a.KeyPath()))
 	switch {
-	case g == nil:
+	case login == "":
 		return fmt.Errorf("the key was added, but logging in with it failed (a passphrase not loaded with ssh-add?): %s", out)
-	case !strings.EqualFold(g[1], a.User):
-		return fmt.Errorf("the key logs in as %s, not %s", g[1], a.User)
+	case !strings.EqualFold(login, a.User):
+		return fmt.Errorf("the key logs in as %s, not %s", login, a.User)
 	}
 	return nil
 }

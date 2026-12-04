@@ -153,16 +153,15 @@ func runApply(ctx context.Context, app *App, st *state.State) error {
 	}
 	env := app.reconcileEnv()
 	env.Journal.Log("apply", "-", fmt.Sprintf("start: %d actions", len(p.Actions)))
-	results := reconcile.Execute(ctx, p, env, nil)
 	var failed []string
-	for _, r := range results {
+	results := reconcile.Execute(ctx, p, env, func(r reconcile.Result) {
 		if r.Err != nil {
 			failed = append(failed, r.Action.Subject)
 			app.UI.Printf("  FAIL %s: %v\n", r.Action.Subject, r.Err)
 		} else {
 			app.UI.Printf("  ok   %s: %s\n", r.Action.Subject, r.Action.Summary)
 		}
-	}
+	})
 	env.Journal.Log("apply", "-", fmt.Sprintf("done: %d ok, %d failed", len(results)-len(failed), len(failed)))
 	if exists(env.Backup.Root) {
 		app.UI.Infof("replaced files were moved to %s", app.short(env.Backup.Root))

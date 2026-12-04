@@ -167,12 +167,14 @@ For each account apply:
 2. checks whether GitHub lists the public key for `user` (the public
    `https://github.com/<user>.keys`) and, if not, adds it with
    `gh ssh-key add`, using the token of `gh` logged in as that user
-   (`gh auth login`, scope `admin:public_key`). Without gh it prints the key
-   and where to paste it. Then it logs in once over ssh to verify (this also
-   records GitHub's host key in `~/.ssh/known_hosts`);
+   (`gh auth login`, scope `admin:public_key`). Without that, it shows the
+   key and waits while you paste it at https://github.com/settings/ssh/new
+   (Enter when saved, `s` to skip). Either way it then logs in once with
+   `ssh -T` to check the key belongs to `user` (this also records GitHub's
+   host key in `~/.ssh/known_hosts`);
 3. writes one managed block at the top of `~/.ssh/config`
-   (`# BEGIN MITOOL github` … `# END MITOOL github`). The default account
-   gets `Host github.com`; every other account gets `Host github-<name>`;
+   (`# BEGIN MITOOL github` … `# END MITOOL github`). Every account gets
+   `Host github-<name>`; the default account is also `Host github.com`;
 4. sets the git identity: the default account's with `git config --global`;
    an account with `dirs` gets `~/.config/mitool/git/<name>.gitconfig`
    (`[user]` plus `url."git@github-<name>:".insteadOf git@github.com:`) and an

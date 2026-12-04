@@ -49,12 +49,26 @@ func (a *App) journal() *reconcile.Journal {
 }
 
 func (a *App) reconcileEnv() *reconcile.Env {
-	return &reconcile.Env{
+	env := &reconcile.Env{
 		Home:    a.Paths.Home,
 		Sys:     a.Sys,
 		Backup:  reconcile.NewBackup(a.Paths.StateDir, a.Paths.Home, time.Now()),
 		Journal: a.journal(),
+		Out:     a.UI.Err,
 	}
+	if a.UI.Interactive() {
+		env.Wait = a.waitForUser
+	}
+	return env
+}
+
+// waitForUser shows prompt and waits for Enter (true) or "s" (false).
+func (a *App) waitForUser(prompt string) (bool, error) {
+	ans, err := a.UI.Ask(prompt, "")
+	if err != nil {
+		return false, err
+	}
+	return !strings.EqualFold(strings.TrimSpace(ans), "s"), nil
 }
 
 // confirmSecrets shows suspected secrets and requires a typed "yes".
