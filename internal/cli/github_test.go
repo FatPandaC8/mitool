@@ -70,3 +70,26 @@ func TestGithubCommands(t *testing.T) {
 		t.Fatalf("local email = %q", out)
 	}
 }
+
+func TestInitConfigOutsideHome(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	home, elsewhere := t.TempDir(), t.TempDir()
+	var out, errw bytes.Buffer
+	app := &App{UI: ui.New(strings.NewReader(""), &out, &errw, false), Sys: &sys.Exec{},
+		Paths: config.PathsFor(home, func(k string) string {
+			if k == "XDG_CONFIG_HOME" {
+				return elsewhere
+			}
+			return ""
+		})}
+	r := NewRoot(app)
+	r.SetArgs([]string{"init"})
+	if code := report(app.UI, r.ExecuteContext(context.Background())); code != 0 || !strings.Contains(errw.String(), "outside your home directory") {
+		t.Fatalf("%d\n%s%s", code, out.String(), errw.String())
+	}
+	if _, err := os.Stat(filepath.Join(home, "mitool-state/mitool.yaml")); err != nil {
+		t.Fatal(err)
+	}
+}

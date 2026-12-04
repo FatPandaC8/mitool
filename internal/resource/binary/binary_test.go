@@ -30,7 +30,7 @@ func TestFind(t *testing.T) {
 	write(filepath.Join(root, "usr/local/bin/ollama"), "\x7fELF", 0o755)
 	write(filepath.Join(root, "opt/Obsidian/obsidian"), "x", 0o755)
 	write(filepath.Join(root, "opt/OpenCode/opencode"), "x", 0o755)
-	write(filepath.Join(root, "opt/containerd/lib/README"), "x", 0o644) // runtime dir, no program
+	write(filepath.Join(root, "opt/containerd/lib/README"), "x", 0o644)  // runtime dir, no program
 	write(filepath.Join(root, "usr/local/bin/mitool"), "\x7fELF", 0o755) // mitool itself: never reported
 
 	f := &sys.Fake{}

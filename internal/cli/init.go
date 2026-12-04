@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -70,7 +71,10 @@ With --remote, origin is set to your (private!) git repository.`,
 				return err
 			}
 			cfgPath := "~/" + filepath.ToSlash(mustRel(app.Paths.Home, app.Paths.ConfigFile))
-			if _, managed := st.FindDotfile(cfgPath); !managed {
+			if strings.HasPrefix(cfgPath, "~/..") {
+				// $XDG_CONFIG_HOME points outside ~: only files under ~ can be dotfiles.
+				app.UI.Warnf("%s is outside your home directory, so it stays out of the state repo", app.Paths.ConfigFile)
+			} else if _, managed := st.FindDotfile(cfgPath); !managed {
 				b := reconcile.NewBackup(app.Paths.StateDir, app.Paths.Home, time.Now())
 				if _, err := addDotfile(app, st, b, app.Paths.ConfigFile, "mitool"); err != nil {
 					return fmt.Errorf("manage the config file: %w", err)

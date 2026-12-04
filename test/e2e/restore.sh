@@ -22,8 +22,10 @@ a="$tmp/a"
 mkdir -p "$a/.config/app"
 printf 'alias ll="ls -l"\nexport FROM_STATE=1\n' >"$a/.bashrc"
 printf 'colour = blue\n' >"$a/.config/app/settings.conf"
-HOME="$a" "$tmp/mitool" init </dev/null
-HOME="$a" "$tmp/mitool" dotfiles add "$a/.bashrc" "$a/.config/app" </dev/null
+# Machine A's own environment: CI runners set XDG_CONFIG_HOME to the real ~.
+ma() { env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME HOME="$a" "$tmp/mitool" "$@" </dev/null; }
+ma init
+ma dotfiles add "$a/.bashrc" "$a/.config/app"
 cat >>"$a/mitool-state/groups/main.yaml" <<'EOF'
 apt:
   packages: [tree, jq]
