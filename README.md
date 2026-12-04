@@ -30,6 +30,8 @@ your config or state repo. Pin a version with `MITOOL_VERSION=v0.1.0`.
 ## Commands
 
 ```
+mitool port [PORT]             Who listens on a port (all TCP ports without an argument; --udp adds UDP)
+mitool port kill <PORT>        Terminate the process holding a port (always asks)
 mitool process list            List processes (PID, name, user, CPU%, memory, state, elapsed)
 mitool process kill <pid>      Terminate a process (always asks; --force sends SIGKILL after 5s)
 mitool github add <name>       Create an SSH key + ssh config entry for a GitHub account
@@ -54,6 +56,16 @@ Global flag: `-v/--verbose` prints every external command mitool runs.
 - `--pid <pid>` only that PID
 - `--no-cpu` skip the 200 ms CPU sampling
 
+### `port`
+
+`port` shows the process, user and what manages it: a systemd service, a
+desktop app scope, or a docker/podman container (ports published by
+containers are resolved to the container name even though the listener is a
+root-owned proxy). `port kill` refuses container ports and tells you the
+`docker stop`/`podman stop` command instead, and warns that systemd services
+may restart after a kill. Processes of other users show as `?`; run with
+`sudo` to see them.
+
 ## Safety rules
 
 - Every destructive action asks for confirmation. There is no `--yes` flag.
@@ -71,7 +83,6 @@ Global flag: `-v/--verbose` prints every external command mitool runs.
 
 Towards v1.0 (the goal: move this machine from Kubuntu to Debian in one sitting):
 
-- `port`: who holds a port (incl. containers and systemd services), kill it
 - `top`: CPU/RAM summary and top apps, memory per app (PSS)
 - `note`: quick capture and search in an Obsidian vault
 - State repo (`~/mitool-state`): `init`, `bootstrap`, `capture`, `doctor`,
