@@ -9,11 +9,23 @@ for itself (it calls `sudo` only for the commands that need it).
 
 ## Install
 
-From source (needs Go):
+Linux amd64 or arm64. No root needed; installs to `~/.local/bin`:
 
 ```sh
-go install github.com/FatPandaC8/mitool/cmd/mitool@latest
+curl -fsSL https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/install.sh | sh
+# or, on a minimal Debian without curl:
+wget -qO- https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/install.sh | sh
 ```
+
+The installer verifies the sha256 checksum (and GitHub build provenance when a
+logged-in `gh` is available), installs bash/zsh completion, and never touches
+your config or state repo. Pin a version with `MITOOL_VERSION=v0.1.0`.
+
+| Task | Command |
+|---|---|
+| Upgrade | `mitool upgrade` (asks first), or re-run the installer |
+| Uninstall | `mitool uninstall` (keeps `~/mitool-state`, config and `~/.local/state/mitool`) |
+| From source | `go install github.com/FatPandaC8/mitool/cmd/mitool@latest` |
 
 ## Commands
 
@@ -28,6 +40,8 @@ mitool github use <name>       Use an account in the current repo (identity + or
 mitool doctor                  Check this machine and mitool's setup
 mitool init                    Create mitool's config file
 mitool version                 Print version information
+mitool upgrade                 Replace the binary with the latest release (checksum-verified)
+mitool uninstall               Remove the binary and completions; keeps your state repo
 mitool completion bash|zsh     Print a shell completion script
 ```
 
@@ -57,7 +71,6 @@ Global flag: `-v/--verbose` prints every external command mitool runs.
 
 Towards v1.0 (the goal: move this machine from Kubuntu to Debian in one sitting):
 
-- Release binaries + `curl … | sh` installer, `upgrade`, `uninstall`
 - `port`: who holds a port (incl. containers and systemd services), kill it
 - `top`: CPU/RAM summary and top apps, memory per app (PSS)
 - `note`: quick capture and search in an Obsidian vault
