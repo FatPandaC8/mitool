@@ -183,3 +183,14 @@ func (u *UI) Table(headers []string, rows [][]string) {
 	}
 	tw.Flush()
 }
+
+// ReadAll reads everything piped to stdin (for content given as input
+// rather than typed at a prompt). It refuses on a terminal, where it would
+// silently wait for Ctrl-D.
+func (u *UI) ReadAll() (string, error) {
+	if u.tty {
+		return "", errors.New("stdin is a terminal, not piped input")
+	}
+	data, err := io.ReadAll(u.in)
+	return string(data), err
+}

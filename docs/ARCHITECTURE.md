@@ -25,6 +25,7 @@ internal/selfupdate/   upgrade (GitHub release + sha256 verify + atomic replace)
 internal/procfs/       /proc readers: stat, status, PSS, cgroup owner, sockets, fixtures for tests
 internal/port/         listening sockets → processes, services, containers (via docker/podman ps)
 internal/process/      process listing, safe kill, group kill (on top of procfs)
+internal/note/         vault path rules (inside-only, never overwrite), Obsidian vault detection, search (rg or scan)
 internal/top/          system summary + processes grouped into apps (container > service > exe), PSS
 internal/github/       GitHub SSH accounts (pre-v1 implementation, replaced in M7)
 internal/doctor/       environment checks (replaced by the check engine in M5)
