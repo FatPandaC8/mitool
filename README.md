@@ -1,11 +1,21 @@
 # mitool
 
 A personal CLI that keeps a **Debian-based** machine reproducible, plus a few
-everyday tools. It runs offline, needs no daemon, and never requires root
-for itself (it calls `sudo` only for the commands that need it).
+everyday tools. It records what the machine should look like in a git repo
+(`~/mitool-state`), tells you where the machine has drifted from it, and
+rebuilds a fresh install from it in one command. It runs as your user, needs
+no daemon and no paid service, and calls `sudo` only for the commands that
+need it.
 
-> Status: under active development towards v1.0. This README only documents
-> what works today; see [Roadmap](#roadmap) for what is coming.
+What the state repo covers:
+
+| Resource | apply makes sure that… |
+|---|---|
+| apt repositories | the third-party repository and its signing key are configured |
+| apt packages | the packages are installed (never removed) |
+| dotfiles | the file or directory in `~` is a symlink into the state repo |
+| GitHub accounts | each account has an SSH key known to GitHub, an ssh config entry and its git identity (per directory if you have several) |
+| scripts | anything else (`.deb` downloads, install scripts): a `check` decides, an `apply` installs |
 
 ## Install
 
@@ -19,13 +29,42 @@ wget -qO- https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/insta
 
 The installer verifies the sha256 checksum (and GitHub build provenance when a
 logged-in `gh` is available), installs bash/zsh completion, and never touches
-your config or state repo. Pin a version with `MITOOL_VERSION=v0.1.0`.
+your config or state repo. Pin a version with `MITOOL_VERSION=v1.0.0`.
 
 | Task | Command |
 |---|---|
 | Upgrade | `mitool upgrade` (asks first), or re-run the installer |
 | Uninstall | `mitool uninstall` (keeps `~/mitool-state`, config and `~/.local/state/mitool`) |
 | From source | `go install github.com/FatPandaC8/mitool/cmd/mitool@latest` |
+
+## Quick start
+
+On the machine you have now:
+
+```sh
+mitool init --remote git@github.com:you/mitool-state.git   # a PRIVATE repo
+mitool capture        # asks about each installed repo, package, program and dotfile
+mitool github add personal --user you --email you@example.org --key ~/.ssh/id_ed25519
+mitool doctor         # what is not recorded, committed or pushed yet
+git -C ~/mitool-state add -A && git -C ~/mitool-state commit -m state && git -C ~/mitool-state push -u origin main
+```
+
+After a reinstall (a fresh Debian, Ubuntu or derivative):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/install.sh | sh
+gh auth login         # optional: lets apply add the new SSH keys to GitHub
+mitool bootstrap https://github.com/you/mitool-state.git
+```
+
+`bootstrap` installs git (after asking), clones the repo and runs `apply`,
+which shows the whole plan and asks once. Day to day: `mitool doctor`
+(exit 0 fine, 2 drift, 1 broken), `mitool capture` after installing
+something, `mitool plan`/`mitool apply` after pulling changes made on another
+machine.
+
+See [docs/commands.md](docs/commands.md) for the workflows and
+[docs/manifest.md](docs/manifest.md) for the state repo format.
 
 ## Commands
 
@@ -58,6 +97,8 @@ mitool completion bash|zsh     Print a shell completion script
 ```
 
 Global flag: `-v/--verbose` prints every external command mitool runs.
+
+## Everyday tools
 
 ### `process list` flags
 
@@ -124,23 +165,6 @@ root-owned proxy). `port kill` refuses container ports and tells you the
 may restart after a kill. Processes of other users show as `?`; run with
 `sudo` to see them.
 
-## The state repo
-
-`~/mitool-state` is a git repository that describes this machine; push it to
-a **private** remote. See [docs/manifest.md](docs/manifest.md) for its format
-and [docs/commands.md](docs/commands.md) for the workflow:
-
-```
-mitool init --remote git@github.com:you/mitool-state.git
-mitool dotfiles add ~/.bashrc ~/.gitconfig ~/.config/fcitx5
-mitool capture                      # apt repos/packages, other programs, dotfiles
-git -C ~/mitool-state add -A && git -C ~/mitool-state commit -m dotfiles && git -C ~/mitool-state push -u origin main
-mitool doctor                       # later: what drifted, what is not pushed
-
-# after reinstalling:
-mitool bootstrap git@github.com:you/mitool-state.git
-```
-
 ## Safety rules
 
 - Every destructive action asks for confirmation. There is no `--yes` flag.
@@ -165,10 +189,15 @@ mitool bootstrap git@github.com:you/mitool-state.git
 | `~/.local/state/mitool/backup/<time>/` | everything apply or `dotfiles` replaced |
 | `~/.local/state/mitool/journal.log` | every change mitool made |
 
-## Roadmap
+## Limits
 
-Towards v1.0 (the goal: move this machine from Kubuntu to Debian in one sitting):
-
-- an end-to-end restore test in CI
+- apt-based systems only (Debian, Ubuntu and their derivatives); flatpak,
+  snap and language package managers are covered only through scripts.
+- apply never removes anything: dropping a package or dotfile from the state
+  repo stops managing it, it does not uninstall it.
+- Secrets are not synced: private keys are generated per machine, and files
+  that look like credentials are refused or need a typed confirmation.
+- Adding SSH keys to GitHub needs `gh` logged in as that account; otherwise
+  apply prints the key to paste in GitHub's settings.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organised.

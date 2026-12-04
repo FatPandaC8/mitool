@@ -36,7 +36,8 @@ internal/resource/     one package per resource type: dotfile (inspect, plan, ad
                        github (keys, ~/.ssh/config block, git identity per directory, gh upload)
 internal/check/        the check engine behind doctor (ok < warn < drift < FAIL)
 scripts/install.sh     POSIX installer (curl or wget, checksum, ~/.local/bin, completions)
-test/e2e/              container tests against a clean debian:stable
+test/e2e/              container tests against a clean debian:stable: install.sh (installer, upgrade,
+                       uninstall), restore.sh (init → bootstrap → apply → apply again → doctor → drift)
 ```
 
 ## Reconcile

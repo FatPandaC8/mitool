@@ -30,11 +30,12 @@ func TestFind(t *testing.T) {
 	write(filepath.Join(root, "usr/local/bin/ollama"), "\x7fELF", 0o755)
 	write(filepath.Join(root, "opt/Obsidian/obsidian"), "x", 0o755)
 	write(filepath.Join(root, "opt/OpenCode/opencode"), "x", 0o755)
-	write(filepath.Join(root, "opt/containerd/lib/README"), "x", 0o644) // runtime dir, no program
+	write(filepath.Join(root, "opt/containerd/lib/README"), "x", 0o644)  // runtime dir, no program
+	write(filepath.Join(root, "usr/local/bin/mitool"), "\x7fELF", 0o755) // mitool itself: never reported
 
 	f := &sys.Fake{}
 	f.On("dpkg-query -S", "obsidian: /opt/Obsidian\n", 1)
-	found := Finder{Home: home, Root: root, Sys: f}.Find(context.Background(), []string{"~/go/bin"})
+	found := Finder{Home: home, Root: root, Sys: f, Self: filepath.Join(root, "usr/local/bin/mitool")}.Find(context.Background(), []string{"~/go/bin"})
 	var keys []string
 	for _, x := range found {
 		keys = append(keys, x.Key)

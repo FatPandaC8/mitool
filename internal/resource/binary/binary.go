@@ -180,9 +180,13 @@ func hasProgram(dir string, depth int) bool {
 // package owns.
 func (f Finder) unowned(ctx context.Context) []Found {
 	var cands []string
+	self, _ := filepath.EvalSymlinks(f.Self)
 	if entries, err := os.ReadDir(filepath.Join(f.Root+"/", "usr/local/bin")); err == nil {
 		for _, e := range entries {
 			p := filepath.Join(f.Root+"/", "usr/local/bin", e.Name())
+			if real, _ := filepath.EvalSymlinks(p); self != "" && real == self {
+				continue
+			}
 			if fi, err := os.Stat(p); err == nil && executable(fi) {
 				cands = append(cands, "/usr/local/bin/"+e.Name())
 			}
