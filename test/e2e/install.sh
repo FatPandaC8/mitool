@@ -36,6 +36,11 @@ for tool in wget curl; do
 			echo "FAIL: installed despite a bad checksum"; exit 1
 		fi
 		su u -c "cmp ~/.local/bin/mitool /tmp/before"
+		# One-liner restore: the installer hands over to bootstrap, which on
+		# a Debian without sudo (root password set at install) says how to fix it.
+		su u -c "script -qec \"MITOOL_BASE_URL=$base sh /inst/install.sh me/state\" /dev/null </dev/null" >/tmp/r.log 2>&1 || true
+		grep -q "restoring this machine from me/state" /tmp/r.log || { cat /tmp/r.log; echo "FAIL: no bootstrap"; exit 1; }
+		grep -q "sudo is not installed" /tmp/r.log || { cat /tmp/r.log; echo "FAIL: no sudo hint"; exit 1; }
 		su u -c "mkdir -p ~/mitool-state && echo keep >~/mitool-state/marker"
 		su u -c "printf \"y\n\" | script -qec \"~/.local/bin/mitool uninstall\" /dev/null"
 		test ! -e /home/u/.local/bin/mitool || { echo "FAIL: binary still there"; exit 1; }

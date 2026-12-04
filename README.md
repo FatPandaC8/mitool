@@ -49,13 +49,20 @@ mitool doctor         # what is not recorded, committed or pushed yet
 git -C ~/mitool-state add -A && git -C ~/mitool-state commit -m state && git -C ~/mitool-state push -u origin main
 ```
 
-After a reinstall (a fresh Debian, Ubuntu or derivative):
+After a reinstall (a fresh Debian, Ubuntu or derivative), one command
+installs mitool and restores the machine from your state repo:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/install.sh | sh
-gh auth login         # optional: lets apply add the new SSH keys to GitHub
-mitool bootstrap https://github.com/you/mitool-state.git
+curl -fsSL https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/install.sh | sh -s -- you/mitool-state
+# without curl (a fresh Debian has wget):
+wget -qO- https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/install.sh | sh -s -- you/mitool-state
 ```
+
+`you/mitool-state` is short for `https://github.com/you/mitool-state.git`;
+any git URL works. A private repo needs a login to clone: install `gh` and
+run `gh auth login` first (it also lets apply add the new SSH keys to
+GitHub). On Debian, if you gave the installer a root password, your user has
+no sudo; mitool stops and prints the one command (as root) that fixes it.
 
 `bootstrap` installs git (after asking), clones the repo and runs `apply`,
 which shows the whole plan and asks once. Day to day: `mitool doctor`

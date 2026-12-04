@@ -140,6 +140,14 @@ func runApply(ctx context.Context, app *App, st *state.State) error {
 	if len(p.Actions) == 0 {
 		return &ExitCodeError{Code: ExitError, Err: errors.New("nothing apply can fix; see the problems above")}
 	}
+	for _, a := range p.Actions {
+		if a.Sudo {
+			if err := app.checkSudo(ctx); err != nil {
+				return err
+			}
+			break
+		}
+	}
 	if err := app.confirm(fmt.Sprintf("Apply %d change(s)?", len(p.Actions))); err != nil {
 		return err
 	}

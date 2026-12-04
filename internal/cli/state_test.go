@@ -164,3 +164,17 @@ func TestStateCommandsWithoutRepo(t *testing.T) {
 		}
 	}
 }
+
+func TestRepoURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"you/mitool-state":                        "https://github.com/you/mitool-state.git",
+		"you/mitool-state.git":                    "https://github.com/you/mitool-state.git",
+		"git@github.com:you/mitool-state.git":     "git@github.com:you/mitool-state.git",
+		"https://github.com/you/mitool-state.git": "https://github.com/you/mitool-state.git",
+		"/srv/state.git":                          "/srv/state.git",
+	} {
+		if got := repoURL(in); got != want {
+			t.Errorf("repoURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
