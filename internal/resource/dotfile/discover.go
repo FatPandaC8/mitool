@@ -49,7 +49,7 @@ func Discover(st *state.State, home string, ignored []string) []string {
 			continue
 		}
 		fi, err := os.Lstat(Target(home, p))
-		if err != nil || !(fi.Mode().IsRegular() || fi.IsDir()) {
+		if err != nil || (!fi.Mode().IsRegular() && !fi.IsDir()) {
 			continue // missing, or already a symlink (managed by something)
 		}
 		out = append(out, p)
