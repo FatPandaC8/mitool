@@ -6,6 +6,7 @@ import (
 	"os"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // ---- signalSender mock helpers -----------------------------------------
@@ -115,5 +116,67 @@ func TestWrapSignalErr_ESRCH(t *testing.T) {
 	expected := fmt.Sprintf("pid %d does not exist", 42)
 	if err.Error() != expected {
 		t.Errorf("ESRCH message: got %q, want %q", err.Error(), expected)
+	}
+}
+
+// fakeGroup simulates processes that exit on the signals listed in dies.
+func fakeGroup(t *testing.T, dies map[int]syscall.Signal) *[]sentSignal {
+	t.Helper()
+	alive := map[int]bool{}
+	for p := range dies {
+		alive[p] = true
+	}
+	cleanup, calls := mockSender(nil)
+	restoreAlive, restoreGrace, restoreTimeout := isAlive, GroupGrace, groupTimeout
+	GroupGrace, groupTimeout = 10*time.Millisecond, 10*time.Millisecond
+	sender := signalSender
+	signalSender = func(pid int, sig syscall.Signal) error {
+		if want, ok := dies[pid]; ok && (sig == want || sig == syscall.SIGKILL) {
+			alive[pid] = false
+		}
+		return sender(pid, sig)
+	}
+	isAlive = func(pid int) bool { return alive[pid] }
+	t.Cleanup(func() {
+		cleanup()
+		isAlive, GroupGrace, groupTimeout = restoreAlive, restoreGrace, restoreTimeout
+	})
+	return calls
+}
+
+func TestKillGroup_OrphansGetSignalled(t *testing.T) {
+	// 10 is the root; 11 and 12 survive their parent until signalled.
+	calls := fakeGroup(t, map[int]syscall.Signal{10: syscall.SIGTERM, 11: syscall.SIGTERM, 12: syscall.SIGTERM})
+	left, err := KillGroup([]int{10}, []int{10, 11, 12}, false)
+	if err != nil || len(left) != 0 {
+		t.Fatalf("left=%v err=%v", left, err)
+	}
+	if (*calls)[0].pid != 10 {
+		t.Fatalf("root must be signalled first: %v", *calls)
+	}
+	if len(*calls) != 3 {
+		t.Fatalf("calls = %v", *calls)
+	}
+}
+
+func TestKillGroup_ForceOnlyWhenAsked(t *testing.T) {
+	stubborn := map[int]syscall.Signal{20: syscall.SIGKILL}
+	fakeGroup(t, stubborn)
+	left, _ := KillGroup([]int{20}, []int{20}, false)
+	if len(left) != 1 {
+		t.Fatalf("without force a SIGTERM-ignoring process must survive: %v", left)
+	}
+	calls := fakeGroup(t, stubborn)
+	left, _ = KillGroup([]int{20}, []int{20}, true)
+	if len(left) != 0 || (*calls)[len(*calls)-1].sig != syscall.SIGKILL {
+		t.Fatalf("force: left=%v calls=%v", left, *calls)
+	}
+}
+
+func TestKillGroup_NeverSignalsSelfOrInit(t *testing.T) {
+	calls := fakeGroup(t, map[int]syscall.Signal{})
+	_, _ = KillGroup([]int{1, os.Getpid()}, nil, true)
+	if len(*calls) != 0 {
+		t.Fatalf("signalled %v", *calls)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -93,4 +94,70 @@ func wrapSignalErr(err error, pid int, sig string) error {
 		return fmt.Errorf("pid %d does not exist", pid)
 	}
 	return fmt.Errorf("send %s to pid %d: %w", sig, pid, err)
+}
+
+// GroupGrace is how long KillGroup lets an app's children follow their
+// parent before signalling them directly.
+var GroupGrace = 2 * time.Second
+
+// groupTimeout is KillTimeout, shortened in tests.
+var groupTimeout = KillTimeout
+
+// isAlive reports whether pid still runs (zombies count as gone). Replaced
+// in tests.
+var isAlive = func(pid int) bool {
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return false
+	}
+	s := string(data)
+	i := strings.LastIndexByte(s, ')')
+	return i < 0 || i+2 >= len(s) || s[i+2] != 'Z'
+}
+
+// KillGroup terminates the processes of one app. Roots (members whose parent
+// is outside the group) get SIGTERM first so the app can shut down cleanly;
+// members still running after GroupGrace get SIGTERM themselves (orphaned
+// children are re-parented, not killed, when their parent exits); with
+// force, anything left after KillTimeout gets SIGKILL. PID 1 and mitool
+// itself are never signalled. It returns the PIDs still running.
+func KillGroup(roots, members []int, force bool) ([]int, error) {
+	var errs []error
+	signal := func(pids []int, sig syscall.Signal, name string) {
+		for _, pid := range pids {
+			if pid == 1 || pid == os.Getpid() {
+				continue
+			}
+			if err := signalSender(pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
+				errs = append(errs, wrapSignalErr(err, pid, name))
+			}
+		}
+	}
+	wait := func(pids []int, d time.Duration) []int {
+		deadline := time.Now().Add(d)
+		for {
+			var left []int
+			for _, p := range pids {
+				if isAlive(p) {
+					left = append(left, p)
+				}
+			}
+			if len(left) == 0 || !time.Now().Before(deadline) {
+				return left
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+
+	signal(roots, syscall.SIGTERM, "SIGTERM")
+	left := wait(members, GroupGrace)
+	if len(left) > 0 {
+		signal(left, syscall.SIGTERM, "SIGTERM")
+		left = wait(left, groupTimeout)
+	}
+	if len(left) > 0 && force {
+		signal(left, syscall.SIGKILL, "SIGKILL")
+		left = wait(left, time.Second)
+	}
+	return left, errors.Join(errs...)
 }
