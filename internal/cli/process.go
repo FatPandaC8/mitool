@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/FatPandaC8/mitool/internal/process"
+	"github.com/FatPandaC8/mitool/internal/procfs"
 )
 
 func newProcessCmd(app *App) *cobra.Command {
@@ -29,7 +30,7 @@ func newProcessListCmd(app *App) *cobra.Command {
 			if !opts.NoCPU {
 				app.UI.Debugf("sampling CPU usage for 200ms")
 			}
-			procs, err := process.ListProcesses(opts)
+			procs, err := process.ListProcesses(procfs.Default, opts)
 			if err != nil {
 				return err
 			}
@@ -56,7 +57,7 @@ func newProcessKillCmd(app *App) *cobra.Command {
 			if err != nil || pid <= 0 {
 				return fmt.Errorf("invalid PID %q: must be a positive integer", args[0])
 			}
-			p, err := process.GetProcess(pid)
+			p, err := process.GetProcess(procfs.Default, pid)
 			if err != nil {
 				return err
 			}

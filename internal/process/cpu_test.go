@@ -1,5 +1,3 @@
-//go:build linux
-
 package process
 
 import (
@@ -9,10 +7,9 @@ import (
 
 // TestCPUPercent_NormalDelta verifies correct calculation with known deltas.
 func TestCPUPercent_NormalDelta(t *testing.T) {
-	// Simulate: 1 second elapsed, 50 ticks consumed on a 100-tick/sec clock
+	// 1 second elapsed, 50 ticks consumed at USER_HZ=100
 	// with 1 CPU. Expected: 50% CPU.
-	clk := uint64(100) // override at test time not possible since clkTck() reads sysconf;
-	// so we test CPUPercent's math directly by constructing known samples.
+	clk := uint64(100)
 
 	t0 := time.Now()
 	t1 := t0.Add(time.Second)

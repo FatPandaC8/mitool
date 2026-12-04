@@ -22,7 +22,9 @@ internal/sys/          Runner interface, real Exec, test Fake
 internal/config/       config file, XDG paths, strict YAML helpers, atomic writes
 internal/version/      build metadata injected by -ldflags
 internal/selfupdate/   upgrade (GitHub release + sha256 verify + atomic replace) and uninstall
-internal/process/      /proc process listing and safe kill
+internal/procfs/       /proc readers: stat, status, PSS, cgroup owner, sockets, fixtures for tests
+internal/port/         listening sockets → processes, services, containers (via docker/podman ps)
+internal/process/      process listing and safe kill (on top of procfs)
 internal/github/       GitHub SSH accounts (pre-v1 implementation, replaced in M7)
 internal/doctor/       environment checks (replaced by the check engine in M5)
 scripts/install.sh     POSIX installer (curl or wget, checksum, ~/.local/bin, completions)
