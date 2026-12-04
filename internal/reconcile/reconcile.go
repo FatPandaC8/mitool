@@ -140,6 +140,35 @@ func NewBackup(stateDir, home string, now time.Time) *Backup {
 // Move moves path (absolute) into the backup, keeping its path relative to
 // $HOME, and returns where it went.
 func (b *Backup) Move(path string) (string, error) {
+	dst, err := b.dest(path)
+	if err != nil {
+		return "", err
+	}
+	if err := os.Rename(path, dst); err != nil {
+		if !errors.Is(err, syscall.EXDEV) {
+			return "", err
+		}
+		if err := CopyTree(path, dst); err != nil {
+			return "", err
+		}
+		if err := os.RemoveAll(path); err != nil {
+			return "", err
+		}
+	}
+	return dst, nil
+}
+
+// Copy saves a copy of path (a file or directory) into the backup before it
+// is edited in place, and returns where it went.
+func (b *Backup) Copy(path string) (string, error) {
+	dst, err := b.dest(path)
+	if err != nil {
+		return "", err
+	}
+	return dst, CopyTree(path, dst)
+}
+
+func (b *Backup) dest(path string) (string, error) {
 	rel, err := filepath.Rel(b.Home, path)
 	if err != nil || strings.HasPrefix(rel, "..") {
 		rel = strings.TrimPrefix(path, string(filepath.Separator))
@@ -153,17 +182,6 @@ func (b *Backup) Move(path string) (string, error) {
 	}
 	if _, err := os.Lstat(dst); err == nil {
 		dst += fmt.Sprintf(".%d", time.Now().UnixNano())
-	}
-	if err := os.Rename(path, dst); err != nil {
-		if !errors.Is(err, syscall.EXDEV) {
-			return "", err
-		}
-		if err := CopyTree(path, dst); err != nil {
-			return "", err
-		}
-		if err := os.RemoveAll(path); err != nil {
-			return "", err
-		}
 	}
 	return dst, nil
 }

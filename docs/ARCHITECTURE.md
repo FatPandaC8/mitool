@@ -27,13 +27,13 @@ internal/port/         listening sockets → processes, services, containers (vi
 internal/process/      process listing, safe kill, group kill (on top of procfs)
 internal/note/         vault path rules (inside-only, never overwrite), Obsidian vault detection, search (rg or scan)
 internal/top/          system summary + processes grouped into apps (container > service > exe), PSS
-internal/github/       GitHub SSH accounts (pre-v1 implementation, replaced in M7)
 internal/state/        the state repo: layout, strict manifest loading, comment-preserving group edits, git status
 internal/secret/       deny-list of credential paths + content scan for tokens/keys (redacted findings)
 internal/reconcile/    Action/Plan/Execute in fixed phases, Backup (move, never delete), Journal
 internal/resource/     one package per resource type: dotfile (inspect, plan, adopt, release),
                        apt (deb822/.list parsing, repos + keys, packages, capture discovery),
-                       script (check/apply via bash), binary (programs installed outside apt)
+                       script (check/apply via bash), binary (programs installed outside apt),
+                       github (keys, ~/.ssh/config block, git identity per directory, gh upload)
 internal/check/        the check engine behind doctor (ok < warn < drift < FAIL)
 scripts/install.sh     POSIX installer (curl or wget, checksum, ~/.local/bin, completions)
 test/e2e/              container tests against a clean debian:stable

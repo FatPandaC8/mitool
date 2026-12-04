@@ -39,10 +39,8 @@ mitool port [PORT]             Who listens on a port (all TCP ports without an a
 mitool port kill <PORT>        Terminate the process holding a port (always asks)
 mitool process list            List processes (PID, name, user, CPU%, memory, state, elapsed)
 mitool process kill <pid>      Terminate a process (always asks; --force sends SIGKILL after 5s)
-mitool github add <name>       Create an SSH key + ssh config entry for a GitHub account
-mitool github rm <name>        Forget an account (asks; key files are kept)
-mitool github ls               List accounts
-mitool github test <name>      Check that GitHub accepts the account's key
+mitool github add <name>       Add a GitHub account to the state repo (apply makes its key, ssh config, identity)
+mitool github ls               List GitHub accounts and where each is used
 mitool github use <name>       Use an account in the current repo (identity + origin remote)
 mitool init                    Start the state repo (~/mitool-state); mitool's config moves into it
 mitool bootstrap <git-url>     Fresh install: clone your state repo and apply it
@@ -162,7 +160,7 @@ mitool bootstrap git@github.com:you/mitool-state.git
 | Path | Purpose |
 |---|---|
 | `~/.config/mitool/config.yaml` | mitool settings (unknown keys are an error), e.g. `note.vault` |
-| `~/.config/mitool/accounts.yaml` | GitHub accounts |
+| `~/.config/mitool/git/<account>.gitconfig` | git identity of a GitHub account with `dirs` (written by apply) |
 | `~/mitool-state/` | the state repo (mode 0700) |
 | `~/.local/state/mitool/backup/<time>/` | everything apply or `dotfiles` replaced |
 | `~/.local/state/mitool/journal.log` | every change mitool made |
@@ -171,7 +169,6 @@ mitool bootstrap git@github.com:you/mitool-state.git
 
 Towards v1.0 (the goal: move this machine from Kubuntu to Debian in one sitting):
 
-- GitHub identities (N accounts) as a state resource
 - an end-to-end restore test in CI
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organised.

@@ -75,6 +75,30 @@ Cloning over SSH needs a key GitHub knows; on a fresh machine clone over
 HTTPS instead (`https://github.com/you/mitool-state.git`), which asks for a
 token for a private repository.
 
+If the state repo has `github:` accounts, apply makes a new key for each
+account whose key is not on this machine and adds it to GitHub through
+`gh`. Log gh into every account first (`gh auth login`, once per account),
+or paste the keys apply prints at https://github.com/settings/ssh/new and run
+`mitool apply` again. The previous machine's keys stay on GitHub until you
+delete them there.
+
+## GitHub accounts
+
+```sh
+mitool github add personal --user you --email you@users.noreply.github.com --key ~/.ssh/id_ed25519
+mitool github add work --user you-at-work --email you@work.example --dir ~/work
+mitool plan && mitool apply
+```
+
+Repositories under `~/work` then commit as the work account and push
+through its key (git rewrites `git@github.com:` to `git@github-work:` there).
+Elsewhere, `mitool github use work` inside a repository switches just that
+one. See [manifest.md](manifest.md#github) for what apply writes.
+
+mitool before 0.8 kept accounts in `~/.config/mitool/accounts.yaml`; doctor
+points at it until the accounts are added to the state repo and the file is
+deleted.
+
 ## Undo
 
 Nothing mitool replaces is deleted:
