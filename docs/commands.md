@@ -78,16 +78,21 @@ root password has no sudo for your user, and mitool prints the fix
 on the fresh system (the default `~/.bashrc`, say) are moved to
 `~/.local/state/mitool/backup/<time>/` before being replaced.
 
-Cloning over SSH needs a key GitHub knows; on a fresh machine clone over
-HTTPS instead (`https://github.com/you/mitool-state.git`), which asks for a
-token for a private repository.
+A private GitHub repository (or an ssh alias such as
+`git@github-personal:you/mitool-state.git`, which a fresh machine does not
+have yet) needs no login beforehand: bootstrap creates `~/.ssh/id_ed25519`
+(after asking), shows its public key, waits while you add it at
+https://github.com/settings/ssh/new, checks it with `ssh -T`, and clones
+over SSH. An alias URL is kept as the clone's `origin`; apply writes the
+alias.
 
 If the state repo has `github:` accounts, apply makes a new key for each
-account whose key is not on this machine and adds it to GitHub through
-`gh`. Log gh into every account first (`gh auth login`, once per account),
-or paste the keys apply prints at https://github.com/settings/ssh/new and run
-`mitool apply` again. The previous machine's keys stay on GitHub until you
-delete them there.
+account whose key is not on this machine and adds it to GitHub: through
+`gh` when it is logged in as that account, otherwise by showing the key and
+waiting (Enter once it is saved, `s` to skip until the next apply), then
+checking it with `ssh -T`. Record your main account with
+`--key ~/.ssh/id_ed25519` and the key bootstrap made is the one apply uses.
+The previous machine's keys stay on GitHub until you delete them there.
 
 ## GitHub accounts
 
@@ -97,8 +102,11 @@ mitool github add work --user you-at-work --email you@work.example --dir ~/work
 mitool plan && mitool apply
 ```
 
-Repositories under `~/work` then commit as the work account and push
-through its key (git rewrites `git@github.com:` to `git@github-work:` there).
+Every account is reachable at `git@github-<name>:owner/repo` (the default
+one at `git@github.com:` too), so `git clone git@github-work:acme/x.git`
+picks the work key. Repositories under `~/work` also commit as the work
+account and push through its key (git rewrites `git@github.com:` to
+`git@github-work:` there).
 Elsewhere, `mitool github use work` inside a repository switches just that
 one. See [manifest.md](manifest.md#github) for what apply writes.
 

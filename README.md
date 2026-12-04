@@ -42,9 +42,10 @@ your config or state repo. Pin a version with `MITOOL_VERSION=v1.0.0`.
 On the machine you have now:
 
 ```sh
-mitool init --remote git@github.com:you/mitool-state.git   # a PRIVATE repo
-mitool capture        # asks about each installed repo, package, program and dotfile
+mitool init --remote git@github-personal:you/mitool-state.git   # a PRIVATE repo
 mitool github add personal --user you --email you@example.org --key ~/.ssh/id_ed25519
+mitool apply          # writes the ssh alias github-personal and the git identity
+mitool capture        # asks about each installed repo, package, program and dotfile
 mitool doctor         # what is not recorded, committed or pushed yet
 git -C ~/mitool-state add -A && git -C ~/mitool-state commit -m state && git -C ~/mitool-state push -u origin main
 ```
@@ -59,10 +60,14 @@ wget -qO- https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/insta
 ```
 
 `you/mitool-state` is short for `https://github.com/you/mitool-state.git`;
-any git URL works. A private repo needs a login to clone: install `gh` and
-run `gh auth login` first (it also lets apply add the new SSH keys to
-GitHub). On Debian, if you gave the installer a root password, your user has
-no sudo; mitool stops and prints the one command (as root) that fixes it.
+any git URL works, including an ssh alias such as
+`git@github-personal:you/mitool-state.git`. Nothing needs to be logged in
+first: for a private repository mitool creates `~/.ssh/id_ed25519`, shows
+the public key, waits while you paste it at
+https://github.com/settings/ssh/new, checks it with `ssh -T`, and clones
+over SSH. On Debian, if you gave the installer a root password, your user
+has no sudo; mitool stops and prints the one command (as root) that fixes
+it.
 
 `bootstrap` installs git (after asking), clones the repo and runs `apply`,
 which shows the whole plan and asks once. Day to day: `mitool doctor`
@@ -204,7 +209,8 @@ may restart after a kill. Processes of other users show as `?`; run with
   repo stops managing it, it does not uninstall it.
 - Secrets are not synced: private keys are generated per machine, and files
   that look like credentials are refused or need a typed confirmation.
-- Adding SSH keys to GitHub needs `gh` logged in as that account; otherwise
-  apply prints the key to paste in GitHub's settings.
+- SSH keys are added to GitHub by `gh` when it is logged in as that
+  account; otherwise apply shows the key and waits while you paste it in
+  GitHub's settings.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organised.

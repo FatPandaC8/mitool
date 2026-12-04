@@ -60,6 +60,11 @@ type Env struct {
 	Sys     sys.Runner
 	Backup  *Backup
 	Journal *Journal
+	// Wait, when set (a terminal is attached), shows prompt and waits for
+	// the user: true to go on, false to skip. Out is where actions talk to
+	// the user while they run.
+	Wait func(prompt string) (bool, error)
+	Out  io.Writer
 }
 
 // Action is one change.
@@ -104,24 +109,26 @@ type Result struct {
 	Err    error
 }
 
-// Execute runs every action in order, continuing after failures.
-func Execute(ctx context.Context, p Plan, env *Env, progress func(Action)) []Result {
+// Execute runs every action in order, continuing after failures. done, if
+// set, is called after each action, so results can be shown as they come.
+func Execute(ctx context.Context, p Plan, env *Env, done func(Result)) []Result {
 	out := make([]Result, 0, len(p.Actions))
 	for _, a := range p.Actions {
+		var r Result
 		if ctx.Err() != nil {
-			out = append(out, Result{Action: a, Err: ctx.Err()})
-			continue
+			r = Result{Action: a, Err: ctx.Err()}
+		} else {
+			r = Result{Action: a, Err: a.Do(ctx, env)}
+			res := "ok"
+			if r.Err != nil {
+				res = "FAILED: " + r.Err.Error()
+			}
+			env.Journal.Log("apply", a.Subject, a.Summary+": "+res)
 		}
-		if progress != nil {
-			progress(a)
+		out = append(out, r)
+		if done != nil {
+			done(r)
 		}
-		err := a.Do(ctx, env)
-		out = append(out, Result{Action: a, Err: err})
-		res := "ok"
-		if err != nil {
-			res = "FAILED: " + err.Error()
-		}
-		env.Journal.Log("apply", a.Subject, a.Summary+": "+res)
 	}
 	return out
 }
