@@ -30,6 +30,8 @@ your config or state repo. Pin a version with `MITOOL_VERSION=v0.1.0`.
 ## Commands
 
 ```
+mitool note [CONTENT...]       Write a note into your Obsidian vault (-d folder, -n name; asks for the rest)
+mitool note search <QUERY>     Find notes by name or content
 mitool top                     CPU, RAM, swap, disk, and the apps using the most memory
 mitool top --watch             Same, refreshed every 2s until Ctrl-C (--interval to change)
 mitool top kill <app>          Terminate every process of an app (always asks)
@@ -58,6 +60,34 @@ Global flag: `-v/--verbose` prints every external command mitool runs.
 - `--name <text>` only processes whose name contains the text
 - `--pid <pid>` only that PID
 - `--no-cpu` skip the 200 ms CPU sampling
+
+### `note`
+
+```
+mitool note -d Inbox -n "call bank" "before Friday"
+mitool note -d Projects/mitool        # asks the name, opens $EDITOR for the content
+git log -1 | mitool note -d Dev -n "last commit"
+mitool note search docker
+```
+
+You choose the folder, the name and the content; whatever is not given as a
+flag or argument is asked for (the content in `$VISUAL`/`$EDITOR`, else
+nano or vi). Piped input becomes the content, and then `-d` and `-n` are
+required.
+
+- A note is never overwritten. If it exists, mitool asks before appending.
+- A missing folder is created only after asking.
+- Folders stay inside the vault: no `..`, no absolute paths, no hidden
+  folders such as `.obsidian`, no symlinks that lead out. Characters
+  Obsidian does not allow in names (`* " \ / < > : | ? # ^ [ ]`) are removed
+  and mitool says so.
+- The vault is `note.vault` in the config. On first use mitool lists the
+  vaults Obsidian knows about and asks before saving your choice.
+
+`note search` is case-insensitive and literal, over note names and contents
+(hidden folders skipped). It uses ripgrep when installed, a plain scan
+otherwise; there is no index to maintain. Shell completion offers the
+vault's folders for `-d` and existing notes for `-n`.
 
 ### `top`
 
@@ -99,14 +129,13 @@ may restart after a kill. Processes of other users show as `?`; run with
 
 | Path | Purpose |
 |---|---|
-| `~/.config/mitool/config.yaml` | mitool settings (unknown keys are an error) |
+| `~/.config/mitool/config.yaml` | mitool settings (unknown keys are an error), e.g. `note.vault` |
 | `~/.config/mitool/accounts.yaml` | GitHub accounts |
 
 ## Roadmap
 
 Towards v1.0 (the goal: move this machine from Kubuntu to Debian in one sitting):
 
-- `note`: quick capture and search in an Obsidian vault
 - State repo (`~/mitool-state`): `init`, `bootstrap`, `capture`, `doctor`,
   `plan`, `apply` for apt packages and repos, dotfiles, scripts and GitHub
   identities
