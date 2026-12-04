@@ -40,9 +40,10 @@ type Manifest struct {
 
 // Group is one groups/<name>.yaml file. New resource types add fields here.
 type Group struct {
-	Apt      *Apt      `yaml:"apt,omitempty"`
-	Dotfiles []Dotfile `yaml:"dotfiles,omitempty"`
-	Scripts  []Script  `yaml:"scripts,omitempty"`
+	Apt      *Apt            `yaml:"apt,omitempty"`
+	Dotfiles []Dotfile       `yaml:"dotfiles,omitempty"`
+	Scripts  []Script        `yaml:"scripts,omitempty"`
+	GitHub   []GitHubAccount `yaml:"github,omitempty"`
 }
 
 // Script is the escape hatch for anything mitool has no resource for: a
@@ -246,6 +247,16 @@ func (r Repo) Load() (*State, error) {
 			}
 			owner[key] = name
 		}
+		for _, a := range g.GitHub {
+			if err := ValidateGitHub(a); err != nil {
+				errs = append(errs, fmt.Errorf("groups/%s.yaml: %w", name, err))
+			}
+			key := "github account " + a.Name
+			if prev, ok := owner[key]; ok {
+				errs = append(errs, fmt.Errorf("%s is listed in both groups/%s.yaml and groups/%s.yaml", key, prev, name))
+			}
+			owner[key] = name
+		}
 		for _, d := range g.Dotfiles {
 			if err := ValidateDotfilePath(d.Path); err != nil {
 				errs = append(errs, fmt.Errorf("groups/%s.yaml: %w", name, err))
@@ -257,6 +268,7 @@ func (r Repo) Load() (*State, error) {
 		}
 		st.Groups = append(st.Groups, NamedGroup{Name: name, Group: g})
 	}
+	errs = append(errs, validateGitHubAll(st)...)
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}

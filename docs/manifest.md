@@ -142,6 +142,51 @@ scripts:
 `mitool capture` writes a stub when you answer `s`: the check is filled in,
 the apply part fails with a reminder until you edit it.
 
+### github
+
+```yaml
+# groups/main.yaml
+github:
+  - name: personal
+    user: FatPandaC8              # GitHub login
+    email: me@users.noreply.github.com
+    key: ~/.ssh/id_ed25519        # optional: keep using an existing key
+    default: true
+  - name: work
+    user: me-at-work
+    email: me@work.example
+    author: Me At Work            # optional commit author name (default: the login)
+    dirs: [~/work]                # repositories under ~/work use this account
+```
+
+For each account apply:
+
+1. generates the key when it is missing (`ssh-keygen -t ed25519`, no
+   passphrase; default path `~/.ssh/id_ed25519_mitool_<name>`; add one later
+   with `ssh-keygen -p -f <key>`). Keys never go into the state repo;
+2. checks whether GitHub lists the public key for `user` (the public
+   `https://github.com/<user>.keys`) and, if not, adds it with
+   `gh ssh-key add`, using the token of `gh` logged in as that user
+   (`gh auth login`, scope `admin:public_key`). Without gh it prints the key
+   and where to paste it. Then it logs in once over ssh to verify (this also
+   records GitHub's host key in `~/.ssh/known_hosts`);
+3. writes one managed block at the top of `~/.ssh/config`
+   (`# BEGIN MITOOL github` … `# END MITOOL github`). The default account
+   gets `Host github.com`; every other account gets `Host github-<name>`;
+4. sets the git identity: the default account's with `git config --global`;
+   an account with `dirs` gets `~/.config/mitool/git/<name>.gitconfig`
+   (`[user]` plus `url."git@github-<name>:".insteadOf git@github.com:`) and an
+   `includeIf "gitdir:<dir>/"` line in the global git config.
+
+With a single account it is the default (unless it has `dirs`). An account
+that is neither default nor has `dirs` is used per repository:
+`mitool github use <name>` sets the repository's identity and points its
+`origin` at `github-<name>`.
+
+The ssh config and git config are backed up before apply edits them; if
+they are managed dotfiles the edit goes into the state repo copy (commit
+it).
+
 ## ignore.yaml
 
 ```yaml
@@ -153,5 +198,3 @@ binaries: [~/.local/bin/uv, /opt/containerd]
 ```
 
 Written by `mitool capture` when you answer "ignore"; edit freely.
-
-Coming in later versions: `github`.

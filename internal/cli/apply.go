@@ -44,6 +44,7 @@ func buildPlan(ctx context.Context, app *App, st *state.State) (reconcile.Plan, 
 		}
 	}
 	p.Add(dotfile.Plan(st, app.Paths.Home))
+	p.Add(app.githubManager().Plan(ctx, st))
 	p.Add(app.scriptRunner(st).Plan(ctx, st))
 	p.Sort()
 	return p, nil

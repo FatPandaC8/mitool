@@ -241,3 +241,47 @@ func TestScripts(t *testing.T) {
 		t.Fatalf("%+v", ig)
 	}
 }
+
+func TestGitHubAccounts(t *testing.T) {
+	r := newRepo(t)
+	if err := r.AddGitHub("main", GitHubAccount{Name: "personal", User: "me", Email: "me@example.org"}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := r.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := st.DefaultGitHub(); !ok || d.Name != "personal" || d.KeyPath() != "~/.ssh/id_ed25519_mitool_personal" || d.AuthorName() != "me" {
+		t.Fatalf("single account must be the default: %+v %v", d, ok)
+	}
+	if err := r.AddGitHub("main", GitHubAccount{Name: "work", User: "me-work", Email: "me@work.example", Dirs: []string{"~/work"}, Key: "~/.ssh/id_work"}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(r.GroupFile("main"))
+	if !strings.Contains(string(data), "dirs: [~/work]") || !strings.Contains(string(data), "key: ~/.ssh/id_work") {
+		t.Fatalf("group file:\n%s", data)
+	}
+	st, _ = r.Load()
+	if _, ok := st.DefaultGitHub(); ok {
+		t.Fatal("two accounts and none marked default: no default")
+	}
+	for _, bad := range []GitHubAccount{
+		{Name: "x", User: "-bad", Email: "a@b"},
+		{Name: "x", User: "ok", Email: "not-an-email"},
+		{Name: "x", User: "ok", Email: "a@b", Key: "/etc/key"},
+		{Name: "x", User: "ok", Email: "a@b", Default: true, Dirs: []string{"~/w"}},
+		{Name: "x", User: "ok", Email: "a@b", Author: "Evil\n[core]"},
+		{Name: "X", User: "ok", Email: "a@b"},
+	} {
+		if err := r.AddGitHub("main", bad); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	_ = os.WriteFile(r.GroupFile("other"), []byte("github:\n  - {name: a, user: a, email: a@x, default: true}\n  - {name: b, user: b, email: b@x, default: true, key: ~/.ssh/id_work}\n"), 0o644)
+	_, err = r.Load()
+	for _, want := range []string{"only one github account can be the default", "use the same key ~/.ssh/id_work"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q: %v", want, err)
+		}
+	}
+}

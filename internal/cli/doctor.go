@@ -192,6 +192,35 @@ func doctorChecks(app *App) []check.Check {
 			}
 			return out
 		}},
+		{Name: "github", Run: func(ctx context.Context) []check.Result {
+			loadAll()
+			var out []check.Result
+			m := app.githubManager()
+			if exists(app.legacyAccounts()) {
+				out = append(out, check.Result{Status: check.Warn, Name: "github",
+					Detail: app.short(app.legacyAccounts()) + " is from mitool < 0.8 and no longer read",
+					Hint:   "add the accounts with mitool github add <name> --key <old key>, then delete the file"})
+			}
+			if old := m.LegacyBlocks(); len(old) > 0 {
+				out = append(out, check.Result{Status: check.Warn, Name: "github",
+					Detail: "~/.ssh/config has blocks from mitool < 0.8 (" + strings.Join(old, ", ") + ")",
+					Hint:   "delete the # BEGIN MITOOL <name> … # END MITOOL <name> lines once the accounts are in the state repo"})
+			}
+			if st == nil || len(st.GitHub()) == 0 {
+				return out
+			}
+			p := m.Plan(ctx, st)
+			for _, a := range p.Actions {
+				out = append(out, check.Result{Status: check.Drift, Name: a.Subject, Detail: "apply would " + a.Summary, Hint: "mitool apply"})
+			}
+			for _, pr := range p.Problems {
+				out = append(out, check.Result{Status: check.Warn, Name: pr.Subject, Detail: pr.Msg})
+			}
+			if p.Empty() {
+				out = append(out, check.Result{Status: check.OK, Name: "github", Detail: fmt.Sprintf("%d account(s) set up, keys on GitHub", len(st.GitHub()))})
+			}
+			return out
+		}},
 		{Name: "scripts", Run: func(ctx context.Context) []check.Result {
 			loadAll()
 			if st == nil || len(st.Scripts()) == 0 {
