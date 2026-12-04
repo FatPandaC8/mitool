@@ -44,8 +44,14 @@ mitool github rm <name>        Forget an account (asks; key files are kept)
 mitool github ls               List accounts
 mitool github test <name>      Check that GitHub accepts the account's key
 mitool github use <name>       Use an account in the current repo (identity + origin remote)
-mitool doctor                  Check this machine and mitool's setup
-mitool init                    Create mitool's config file
+mitool init                    Start the state repo (~/mitool-state); mitool's config moves into it
+mitool bootstrap <git-url>     Fresh install: clone your state repo and apply it
+mitool dotfiles add <path>...  Keep files in the state repo, symlinked back (secrets are refused/asked)
+mitool dotfiles rm <path>...   Stop managing dotfiles (they become regular files again)
+mitool dotfiles ls             Managed dotfiles and whether each is linked
+mitool doctor                  Check this machine against the state repo (exit 2 = drift)
+mitool plan                    Show what apply would change (changes nothing)
+mitool apply                   Make this machine match the state repo (shows the plan, asks once)
 mitool version                 Print version information
 mitool upgrade                 Replace the binary with the latest release (checksum-verified)
 mitool uninstall               Remove the binary and completions; keeps your state repo
@@ -119,11 +125,35 @@ root-owned proxy). `port kill` refuses container ports and tells you the
 may restart after a kill. Processes of other users show as `?`; run with
 `sudo` to see them.
 
+## The state repo
+
+`~/mitool-state` is a git repository that describes this machine; push it to
+a **private** remote. See [docs/manifest.md](docs/manifest.md) for its format
+and [docs/commands.md](docs/commands.md) for the workflow:
+
+```
+mitool init --remote git@github.com:you/mitool-state.git
+mitool dotfiles add ~/.bashrc ~/.gitconfig ~/.config/fcitx5
+git -C ~/mitool-state add -A && git -C ~/mitool-state commit -m dotfiles && git -C ~/mitool-state push -u origin main
+mitool doctor                       # later: what drifted, what is not pushed
+
+# after reinstalling:
+mitool bootstrap git@github.com:you/mitool-state.git
+```
+
 ## Safety rules
 
 - Every destructive action asks for confirmation. There is no `--yes` flag.
 - If stdin is not an interactive terminal, destructive actions are refused
   instead of being auto-confirmed.
+- `apply` only adds and fixes; it never uninstalls. Anything it replaces is
+  moved to a timestamped backup first, never deleted.
+- Private keys and credential stores (`~/.ssh/id_*`, `~/.gnupg`,
+  `~/.config/gh/hosts.yml`, `.env`, `*.pem`…) are never added to the state
+  repo. Other files are scanned for tokens and passwords; a match is shown
+  redacted and must be confirmed by typing `yes`.
+- mitool runs as your user and calls `sudo` per command when needed; never
+  run `sudo mitool apply`.
 
 ## Files
 
@@ -131,13 +161,17 @@ may restart after a kill. Processes of other users show as `?`; run with
 |---|---|
 | `~/.config/mitool/config.yaml` | mitool settings (unknown keys are an error), e.g. `note.vault` |
 | `~/.config/mitool/accounts.yaml` | GitHub accounts |
+| `~/mitool-state/` | the state repo (mode 0700) |
+| `~/.local/state/mitool/backup/<time>/` | everything apply or `dotfiles` replaced |
+| `~/.local/state/mitool/journal.log` | every change mitool made |
 
 ## Roadmap
 
 Towards v1.0 (the goal: move this machine from Kubuntu to Debian in one sitting):
 
-- State repo (`~/mitool-state`): `init`, `bootstrap`, `capture`, `doctor`,
-  `plan`, `apply` for apt packages and repos, dotfiles, scripts and GitHub
-  identities
+- apt packages and third-party repositories in the state repo, and
+  `capture` (find what is installed but not recorded yet)
+- scripts (escape hatch), GitHub identities as a state resource,
+  out-of-band binaries detection
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organised.
