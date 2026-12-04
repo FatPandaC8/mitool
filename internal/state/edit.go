@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"go.yaml.in/yaml/v4"
 
@@ -247,9 +248,45 @@ func (r Repo) AddRepo(group string, repo AptRepo) error {
 	})
 }
 
-// IgnoreItems adds names to ignore.yaml under apt.<kind> (packages, repos).
-func (r Repo) IgnoreItems(kind string, names ...string) error {
-	return editList(filepath.Join(r.Root, IgnoreFile), newIgnore, []string{"apt", kind}, true, func(seq *yaml.Node) error {
+// AddScript appends a script to the group. Multi-line commands are written
+// as YAML block scalars so they stay readable.
+func (r Repo) AddScript(group string, sc Script) error {
+	if err := ValidateGroup(group); err != nil {
+		return err
+	}
+	if err := ValidateScript(sc); err != nil {
+		return err
+	}
+	item := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{scalar("name"), scalar(sc.Name)}}
+	if len(sc.Covers) > 0 {
+		covers := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle}
+		for _, c := range sc.Covers {
+			covers.Content = append(covers.Content, scalar(c))
+		}
+		item.Content = append(item.Content, scalar("covers"), covers)
+	}
+	for _, kv := range [][2]string{{"check", sc.Check}, {"apply", sc.Apply}} {
+		v := scalar(kv[1])
+		if strings.Contains(kv[1], "\n") {
+			v.Style = yaml.LiteralStyle
+		}
+		item.Content = append(item.Content, scalar(kv[0]), v)
+	}
+	return editList(r.GroupFile(group), newGroup, []string{"scripts"}, true, func(seq *yaml.Node) error {
+		for _, it := range seq.Content {
+			if mapValue(it, "name") == sc.Name {
+				return fmt.Errorf("script %s is already in groups/%s.yaml", sc.Name, group)
+			}
+		}
+		seq.Content = append(seq.Content, item)
+		return nil
+	})
+}
+
+// IgnoreItems adds names to ignore.yaml under keys, e.g. ("apt",
+// "packages") or ("dotfiles").
+func (r Repo) IgnoreItems(keys []string, names ...string) error {
+	return editList(filepath.Join(r.Root, IgnoreFile), newIgnore, keys, true, func(seq *yaml.Node) error {
 		have := map[string]bool{}
 		for _, it := range seq.Content {
 			have[it.Value] = true

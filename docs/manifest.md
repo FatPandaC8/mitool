@@ -107,14 +107,51 @@ package no configured repository provides is reported and the others are
 installed anyway; if the batch fails, packages are retried one by one to
 name the culprit. apply never removes packages.
 
+### scripts
+
+The escape hatch for what apt cannot install: `.deb` downloads, install
+scripts, tarballs.
+
+```yaml
+# groups/desktop.yaml
+scripts:
+  - name: obsidian
+    covers: [obsidian]          # what it installs: capture stops asking about these
+    check: dpkg-query -W -f='${Status}' obsidian 2>/dev/null | grep -q 'ok installed'
+    apply: |
+      curl -fsSLo /tmp/obsidian.deb https://github.com/obsidianmd/obsidian-releases/releases/download/v1.8.10/obsidian_1.8.10_amd64.deb
+      sudo apt-get install -y /tmp/obsidian.deb
+  - name: ollama
+    covers: [/usr/local/bin/ollama]
+    check: command -v ollama
+    apply: curl -fsSL https://ollama.com/install.sh | sh
+```
+
+- `check` decides whether the script is needed: exit 0 means done. It runs
+  on every `doctor` and `plan`, so it must be quick (30 s limit) and change
+  nothing.
+- `apply` runs only when `check` fails, then `check` runs again: if it still
+  fails, apply reports the script as failed.
+- Both run as your user with `bash -eo pipefail -c`, in the state repo
+  directory, with `MITOOL_STATE` set to its path. Use `sudo` inside the
+  script for what needs root.
+- Scripts run last, after apt and dotfiles, in file order.
+- `covers` is optional. It lists the package names and program paths (as
+  capture shows them, e.g. `~/.local/bin/gh`) the script installs.
+
+`mitool capture` writes a stub when you answer `s`: the check is filled in,
+the apply part fails with a reminder until you edit it.
+
 ## ignore.yaml
 
 ```yaml
 apt:
   packages: [acpi]
   repos: [google-chrome]
+dotfiles: [~/.profile]
+binaries: [~/.local/bin/uv, /opt/containerd]
 ```
 
 Written by `mitool capture` when you answer "ignore"; edit freely.
 
-Coming in later versions: `scripts`, `github`.
+Coming in later versions: `github`.

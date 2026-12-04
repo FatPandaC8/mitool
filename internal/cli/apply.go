@@ -13,6 +13,7 @@ import (
 	"github.com/FatPandaC8/mitool/internal/reconcile"
 	"github.com/FatPandaC8/mitool/internal/resource/apt"
 	"github.com/FatPandaC8/mitool/internal/resource/dotfile"
+	"github.com/FatPandaC8/mitool/internal/resource/script"
 	"github.com/FatPandaC8/mitool/internal/state"
 	"github.com/FatPandaC8/mitool/internal/sys"
 )
@@ -24,6 +25,10 @@ func (a *App) aptPlanner() apt.Planner {
 // hasApt reports whether this is a dpkg-based system (apt resources are
 // skipped elsewhere, keeping mitool usable for dotfiles anywhere).
 func (a *App) hasApt() bool { return sys.Has(a.Sys, "dpkg-query") }
+
+func (a *App) scriptRunner(st *state.State) script.Runner {
+	return script.Runner{Sys: a.Sys, Root: st.Repo.Root}
+}
 
 func buildPlan(ctx context.Context, app *App, st *state.State) (reconcile.Plan, error) {
 	var p reconcile.Plan
@@ -39,6 +44,7 @@ func buildPlan(ctx context.Context, app *App, st *state.State) (reconcile.Plan, 
 		}
 	}
 	p.Add(dotfile.Plan(st, app.Paths.Home))
+	p.Add(app.scriptRunner(st).Plan(ctx, st))
 	p.Sort()
 	return p, nil
 }

@@ -226,3 +226,20 @@ func TestRelease(t *testing.T) {
 		t.Fatal("manifest entry must be gone")
 	}
 }
+
+func TestDiscover(t *testing.T) {
+	e := setup(t)
+	e.write(t, ".bashrc", "x")
+	e.write(t, ".gitconfig", "x")
+	e.write(t, ".config/fcitx5/profile", "x")
+	e.write(t, ".config/Code/User/settings.json", "{}")
+	e.write(t, ".config/openbox/rc.xml", "x")
+	e.write(t, ".ssh/config", "Host x")
+	_ = os.Symlink("/etc/hostname", filepath.Join(e.home, ".vimrc"))
+	e.add(t, ".config/fcitx5")
+	e.add(t, ".config/openbox/rc.xml") // a file inside a known directory
+	got := Discover(e.load(t), e.home, []string{"~/.ssh/config"})
+	if strings.Join(got, ",") != "~/.bashrc,~/.gitconfig,~/.config/Code/User/settings.json" {
+		t.Fatalf("Discover = %v", got)
+	}
+}

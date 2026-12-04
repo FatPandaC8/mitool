@@ -196,17 +196,48 @@ func TestIgnore(t *testing.T) {
 	if ig, err := r.LoadIgnore(); err != nil || len(ig.Apt.Packages) != 0 {
 		t.Fatal(ig, err)
 	}
-	if err := r.IgnoreItems("packages", "grub-pc", "acpi"); err != nil {
+	if err := r.IgnoreItems([]string{"apt", "packages"}, "grub-pc", "acpi"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.IgnoreItems("repos", "ppa-foo"); err != nil {
+	if err := r.IgnoreItems([]string{"apt", "repos"}, "ppa-foo"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.IgnoreItems("packages", "acpi"); err != nil {
+	if err := r.IgnoreItems([]string{"apt", "packages"}, "acpi"); err != nil {
 		t.Fatal(err)
 	}
 	ig, err := r.LoadIgnore()
 	if err != nil || strings.Join(ig.Apt.Packages, ",") != "grub-pc,acpi" || ig.Apt.Repos[0] != "ppa-foo" {
 		t.Fatalf("%+v %v", ig, err)
+	}
+}
+
+func TestScripts(t *testing.T) {
+	r := newRepo(t)
+	sc := Script{Name: "obsidian", Check: "test -x /usr/bin/obsidian", Apply: "curl -fsSLo /tmp/o.deb https://example.org/o.deb\nsudo apt-get install -y /tmp/o.deb\n"}
+	if err := r.AddScript("desktop", sc); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(r.GroupFile("desktop"))
+	if !strings.Contains(string(data), "apply: |\n      curl -fsSLo") {
+		t.Fatalf("multi-line apply should be a block scalar:\n%s", data)
+	}
+	st, err := r.Load()
+	if err != nil || len(st.Scripts()) != 1 || st.Scripts()[0].Apply != sc.Apply {
+		t.Fatalf("%+v %v", st.Scripts(), err)
+	}
+	if got := st.ScriptName("Obsidian"); got != "obsidian-2" {
+		t.Fatalf("ScriptName = %q", got)
+	}
+	if got := st.ScriptName("~/.local/bin/gh"); got != "local-bin-gh" {
+		t.Fatalf("ScriptName = %q", got)
+	}
+	if err := r.AddScript("desktop", Script{Name: "x", Check: "", Apply: "y"}); err == nil {
+		t.Fatal("a script without check must be refused")
+	}
+	if err := r.IgnoreItems([]string{"binaries"}, "~/.local/bin/gh"); err != nil {
+		t.Fatal(err)
+	}
+	if ig, _ := r.LoadIgnore(); len(ig.Binaries) != 1 {
+		t.Fatalf("%+v", ig)
 	}
 }

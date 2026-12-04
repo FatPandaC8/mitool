@@ -192,6 +192,45 @@ func doctorChecks(app *App) []check.Check {
 			}
 			return out
 		}},
+		{Name: "scripts", Run: func(ctx context.Context) []check.Result {
+			loadAll()
+			if st == nil || len(st.Scripts()) == 0 {
+				return nil
+			}
+			var out []check.Result
+			done := 0
+			for _, s := range app.scriptRunner(st).Inspect(ctx, st) {
+				switch {
+				case s.Err != nil:
+					out = append(out, check.Result{Status: check.Fail, Name: "script " + s.Name, Detail: s.Err.Error()})
+				case !s.Done:
+					out = append(out, check.Result{Status: check.Drift, Name: "script " + s.Name, Detail: "its check fails (not applied here yet)", Hint: "mitool apply"})
+				default:
+					done++
+				}
+			}
+			if done > 0 {
+				out = append([]check.Result{{Status: check.OK, Name: "scripts", Detail: fmt.Sprintf("%d done", done)}}, out...)
+			}
+			return out
+		}},
+		{Name: "unrecorded", Run: func(ctx context.Context) []check.Result {
+			loadAll()
+			if st == nil {
+				return nil
+			}
+			ig, err := st.Repo.LoadIgnore()
+			if err != nil {
+				return nil
+			}
+			progs := app.unrecordedPrograms(ctx, st, ig)
+			dots := dotfile.Discover(st, app.Paths.Home, ig.Dotfiles)
+			if len(progs)+len(dots) == 0 {
+				return nil
+			}
+			return []check.Result{{Status: check.Warn, Name: "not recorded",
+				Detail: fmt.Sprintf("%d program(s) installed outside apt and %d common dotfile(s) not in the state repo", len(progs), len(dots)), Hint: "mitool capture"}}
+		}},
 		{Name: "dotfiles", Run: func(context.Context) []check.Result {
 			loadAll()
 			if st == nil {

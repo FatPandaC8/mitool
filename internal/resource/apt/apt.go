@@ -353,7 +353,8 @@ func (p Planner) install(ctx context.Context, env *reconcile.Env, names []string
 }
 
 // Untracked lists manually installed packages that are neither declared,
-// ignored, part of the installer's baseline, nor boot/kernel/library noise.
+// covered by a script, ignored, part of the installer's baseline, nor
+// boot/kernel/library noise.
 func (p Planner) Untracked(ctx context.Context, st *state.State, ig state.Ignore) ([]string, error) {
 	out, err := sys.Output(ctx, p.Sys, sys.Cmd{Name: "apt-mark", Args: []string{"showmanual"}})
 	if err != nil {
@@ -364,6 +365,9 @@ func (p Planner) Untracked(ctx context.Context, st *state.State, ig state.Ignore
 		skip[pk.Name] = true
 	}
 	for _, n := range ig.Apt.Packages {
+		skip[n] = true
+	}
+	for n := range st.Covered() {
 		skip[n] = true
 	}
 	base := p.FS.Baseline()

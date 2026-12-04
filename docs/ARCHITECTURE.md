@@ -32,7 +32,8 @@ internal/state/        the state repo: layout, strict manifest loading, comment-
 internal/secret/       deny-list of credential paths + content scan for tokens/keys (redacted findings)
 internal/reconcile/    Action/Plan/Execute in fixed phases, Backup (move, never delete), Journal
 internal/resource/     one package per resource type: dotfile (inspect, plan, adopt, release),
-                       apt (deb822/.list parsing, repos + keys, packages, capture discovery)
+                       apt (deb822/.list parsing, repos + keys, packages, capture discovery),
+                       script (check/apply via bash), binary (programs installed outside apt)
 internal/check/        the check engine behind doctor (ok < warn < drift < FAIL)
 scripts/install.sh     POSIX installer (curl or wget, checksum, ~/.local/bin, completions)
 test/e2e/              container tests against a clean debian:stable
