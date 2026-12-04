@@ -142,3 +142,71 @@ func TestGitHubRepo(t *testing.T) {
 		}
 	}
 }
+
+func TestAptEditsAndValidation(t *testing.T) {
+	r := newRepo(t)
+	_ = os.WriteFile(r.GroupFile("dev"), []byte("# dev tools\ndotfiles:\n  - path: ~/.tmux.conf\n"), 0o644)
+	if err := r.AddPackages("dev", "ripgrep", "fd-find", "ripgrep"); err != nil {
+		t.Fatal(err)
+	}
+	repo := AptRepo{Name: "docker", URIs: []string{"https://download.docker.com/linux/debian"},
+		Suites: []string{"{codename}"}, Components: []string{"stable"}, Architectures: []string{"amd64"}, Key: "apt-keys/docker.asc"}
+	if err := r.AddRepo("dev", repo); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AddRepo("dev", repo); err == nil {
+		t.Fatal("duplicate repo accepted")
+	}
+	data, _ := os.ReadFile(r.GroupFile("dev"))
+	s := string(data)
+	for _, want := range []string{"# dev tools", "- ripgrep", "- fd-find", "suites: ['{codename}']", "components: [stable]"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q in:\n%s", want, s)
+		}
+	}
+	st, err := r.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Packages()) != 2 || len(st.Repos()) != 1 || st.Repos()[0].Suites[0] != "{codename}" {
+		t.Fatalf("loaded %+v %+v", st.Packages(), st.Repos())
+	}
+
+	if err := r.AddPackages("dev", "Bad Name"); err == nil {
+		t.Error("bad package name accepted")
+	}
+	bad := repo
+	bad.Name, bad.Key = "x", "../../etc/passwd"
+	if err := r.AddRepo("dev", bad); err == nil {
+		t.Error("key outside apt-keys accepted")
+	}
+	bad.Key, bad.URIs = "apt-keys/x.asc", []string{"file:///tmp"}
+	if err := r.AddRepo("dev", bad); err == nil {
+		t.Error("non-http URI accepted")
+	}
+
+	_ = os.WriteFile(r.GroupFile("other"), []byte("apt:\n  packages: [ripgrep]\n"), 0o644)
+	if _, err := r.Load(); err == nil || !strings.Contains(err.Error(), "package ripgrep is listed in both") {
+		t.Fatalf("duplicate package across groups: %v", err)
+	}
+}
+
+func TestIgnore(t *testing.T) {
+	r := newRepo(t)
+	if ig, err := r.LoadIgnore(); err != nil || len(ig.Apt.Packages) != 0 {
+		t.Fatal(ig, err)
+	}
+	if err := r.IgnoreItems("packages", "grub-pc", "acpi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.IgnoreItems("repos", "ppa-foo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.IgnoreItems("packages", "acpi"); err != nil {
+		t.Fatal(err)
+	}
+	ig, err := r.LoadIgnore()
+	if err != nil || strings.Join(ig.Apt.Packages, ",") != "grub-pc,acpi" || ig.Apt.Repos[0] != "ppa-foo" {
+		t.Fatalf("%+v %v", ig, err)
+	}
+}

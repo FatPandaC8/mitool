@@ -112,17 +112,14 @@ type Exec struct {
 
 // Run executes c. A non-zero exit returns the Result and an *ExitError.
 func (e *Exec) Run(ctx context.Context, c Cmd) (Result, error) {
-	name, args := c.Name, c.Args
-	if c.Sudo && os.Geteuid() != 0 {
-		name, args = "sudo", append([]string{c.Name}, c.Args...)
-	}
+	name, args, env := argv(c, os.Geteuid())
 	if e.Log != nil {
 		e.Log("run: %s", c.String())
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = c.Dir
-	if len(c.Env) > 0 {
-		cmd.Env = append(os.Environ(), c.Env...)
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
 	}
 	var stdout, stderr bytes.Buffer
 	if c.Interactive {
@@ -162,4 +159,18 @@ func Has(r Runner, name string) bool {
 func Output(ctx context.Context, r Runner, c Cmd) (string, error) {
 	res, err := r.Run(ctx, c)
 	return strings.TrimSpace(string(res.Stdout)), err
+}
+
+// argv is the program, arguments and extra environment that run c. sudo is
+// added for non-root users; since sudo resets the environment, variables
+// then travel through env(1).
+func argv(c Cmd, euid int) (string, []string, []string) {
+	if !c.Sudo || euid == 0 {
+		return c.Name, c.Args, c.Env
+	}
+	pre := []string{c.Name}
+	if len(c.Env) > 0 {
+		pre = append(append([]string{"env"}, c.Env...), c.Name)
+	}
+	return "sudo", append(pre, c.Args...), nil
 }

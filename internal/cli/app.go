@@ -42,6 +42,9 @@ type App struct {
 	UI    *ui.UI
 	Sys   sys.Runner
 	Paths config.Paths
+	// Root prefixes system files mitool reads (/etc/apt, /etc/os-release,
+	// /var/log/installer). Empty in real use; a fixture dir in tests.
+	Root string
 }
 
 // Config loads the config file.

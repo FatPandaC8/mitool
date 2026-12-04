@@ -65,3 +65,27 @@ func TestFake(t *testing.T) {
 		t.Fatalf("calls: %v", f.Commands())
 	}
 }
+
+func TestExecEnvReachesCommand(t *testing.T) {
+	// Without sudo the variable is in the child's environment.
+	res, err := (&Exec{}).Run(context.Background(), Cmd{Name: "sh", Args: []string{"-c", "echo $MITOOL_T"}, Env: []string{"MITOOL_T=x1"}})
+	if err != nil || strings.TrimSpace(string(res.Stdout)) != "x1" {
+		t.Fatalf("got %q, %v", res.Stdout, err)
+	}
+}
+
+func TestArgvSudo(t *testing.T) {
+	c := Cmd{Name: "apt-get", Args: []string{"install", "x"}, Sudo: true, Env: []string{"DEBIAN_FRONTEND=noninteractive"}}
+	name, args, env := argv(c, 1000)
+	if name != "sudo" || strings.Join(args, " ") != "env DEBIAN_FRONTEND=noninteractive apt-get install x" || env != nil {
+		t.Fatalf("user: %s %v %v", name, args, env)
+	}
+	name, args, env = argv(c, 0)
+	if name != "apt-get" || strings.Join(args, " ") != "install x" || len(env) != 1 {
+		t.Fatalf("root: %s %v %v", name, args, env)
+	}
+	c.Env = nil
+	if _, args, _ = argv(c, 1000); strings.Join(args, " ") != "apt-get install x" {
+		t.Fatalf("no env: %v", args)
+	}
+}

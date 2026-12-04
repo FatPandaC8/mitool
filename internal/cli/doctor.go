@@ -145,6 +145,53 @@ func doctorChecks(app *App) []check.Check {
 			}
 			return out
 		}},
+		{Name: "apt", Run: func(ctx context.Context) []check.Result {
+			loadAll()
+			if st == nil || !app.hasApt() {
+				return nil
+			}
+			ap := app.aptPlanner()
+			var out []check.Result
+			if repos, err := ap.Repos(st); err != nil {
+				out = append(out, check.Result{Status: check.Fail, Name: "apt repos", Detail: err.Error()})
+			} else {
+				for _, r := range repos {
+					switch {
+					case !r.Present:
+						out = append(out, check.Result{Status: check.Drift, Name: "apt repo " + r.Name, Detail: "not configured", Hint: "mitool apply"})
+					case !r.KeyOK && r.Ours:
+						out = append(out, check.Result{Status: check.Drift, Name: "apt repo " + r.Name, Detail: "its key differs from the state repo's", Hint: "mitool apply"})
+					case !r.KeyOK:
+						out = append(out, check.Result{Status: check.Fail, Name: "apt repo " + r.Name, Detail: "configured in " + r.File + " with a different key than the state repo's",
+							Hint: "remove " + r.File + " and run mitool apply, or update " + r.Key})
+					}
+				}
+			}
+			missing, err := ap.MissingPackages(ctx, st)
+			if err != nil {
+				return append(out, check.Result{Status: check.Fail, Name: "apt packages", Detail: err.Error()})
+			}
+			if n := len(st.Packages()); n > 0 && len(missing) == 0 {
+				out = append(out, check.Result{Status: check.OK, Name: "apt packages", Detail: fmt.Sprintf("%d installed", n)})
+			} else if len(missing) > 0 {
+				names := make([]string, len(missing))
+				for i, m := range missing {
+					names[i] = m.Name
+				}
+				out = append(out, check.Result{Status: check.Drift, Name: "apt packages", Detail: fmt.Sprintf("%d not installed: %s", len(missing), strings.Join(names, " ")), Hint: "mitool apply"})
+			}
+			ig, err := st.Repo.LoadIgnore()
+			if err != nil {
+				return append(out, check.Result{Status: check.Fail, Name: "ignore.yaml", Detail: err.Error()})
+			}
+			newRepos, _ := ap.DiscoverRepos(st, ig)
+			newPkgs, _ := ap.Untracked(ctx, st, ig)
+			if len(newRepos)+len(newPkgs) > 0 {
+				out = append(out, check.Result{Status: check.Warn, Name: "not recorded",
+					Detail: fmt.Sprintf("%d apt repo(s) and %d package(s) installed but not in the state repo", len(newRepos), len(newPkgs)), Hint: "mitool capture"})
+			}
+			return out
+		}},
 		{Name: "dotfiles", Run: func(context.Context) []check.Result {
 			loadAll()
 			if st == nil {
