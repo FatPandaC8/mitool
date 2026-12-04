@@ -114,6 +114,47 @@ func captureItems(cmd *cobra.Command, app *App, st *state.State, ig state.Ignore
 	return items, nil
 }
 
+// decide returns a, i, l or q for one item. An "add all"/"ignore all"
+// answer is kept in bulk and applies to the items that follow (an item that
+// cannot be added is then left for later).
+func decide(app *App, it captureItem, n, total int, bulk *string) (string, error) {
+	switch *bulk {
+	case "A":
+		if it.addable {
+			return "a", nil
+		}
+		return "l", nil
+	case "I":
+		return "i", nil
+	}
+	app.UI.Infof("\n(%d/%d) %s", n, total, it.label)
+	if it.note != "" {
+		app.UI.Infof("      %s", it.note)
+	}
+	var choices []ui.Choice
+	if it.addable {
+		choices = append(choices, ui.Choice{Key: "a", Label: "add"})
+	}
+	choices = append(choices, ui.Choice{Key: "i", Label: "ignore"}, ui.Choice{Key: "l", Label: "later"})
+	if it.addable {
+		choices = append(choices, ui.Choice{Key: "A", Label: "Add all"})
+	}
+	choices = append(choices, ui.Choice{Key: "I", Label: "Ignore all"}, ui.Choice{Key: "q", Label: "quit"})
+	k, err := app.UI.Choose("?", choices, "l")
+	if err != nil {
+		return "", err
+	}
+	switch k {
+	case "A":
+		*bulk = "A"
+		return "a", nil
+	case "I":
+		*bulk = "I"
+		return "i", nil
+	}
+	return k, nil
+}
+
 func runCapture(app *App, st *state.State, items []captureItem, group string) error {
 	app.UI.Infof("%d new item(s). For each: [a]dd to groups/%s.yaml, [i]gnore from now on, [l]ater, [A]dd all remaining, [I]gnore all remaining, [q]uit.", len(items), group)
 	var addPkgs, ignPkgs, ignRepos []string
@@ -121,39 +162,9 @@ func runCapture(app *App, st *state.State, items []captureItem, group string) er
 	later := 0
 	bulk := ""
 	for i, it := range items {
-		decision := bulk
-		if decision == "A" && !it.addable {
-			decision = "l"
-		}
-		if decision == "" {
-			app.UI.Infof("\n(%d/%d) %s", i+1, len(items), it.label)
-			if it.note != "" {
-				app.UI.Infof("      %s", it.note)
-			}
-			var choices []ui.Choice
-			if it.addable {
-				choices = append(choices, ui.Choice{Key: "a", Label: "add"})
-			}
-			choices = append(choices, ui.Choice{Key: "i", Label: "ignore"}, ui.Choice{Key: "l", Label: "later"})
-			if it.addable {
-				choices = append(choices, ui.Choice{Key: "A", Label: "Add all"})
-			}
-			choices = append(choices, ui.Choice{Key: "I", Label: "Ignore all"}, ui.Choice{Key: "q", Label: "quit"})
-			k, err := app.UI.Choose("?", choices, "l")
-			if err != nil {
-				return err
-			}
-			decision = k
-			switch k {
-			case "A":
-				bulk, decision = "A", "a"
-			case "I":
-				bulk, decision = "I", "i"
-			}
-		} else if decision == "A" {
-			decision = "a"
-		} else if decision == "I" {
-			decision = "i"
+		decision, err := decide(app, it, i+1, len(items), &bulk)
+		if err != nil {
+			return err
 		}
 		if decision == "q" {
 			later += len(items) - i
