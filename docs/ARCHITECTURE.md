@@ -28,10 +28,28 @@ internal/process/      process listing, safe kill, group kill (on top of procfs)
 internal/note/         vault path rules (inside-only, never overwrite), Obsidian vault detection, search (rg or scan)
 internal/top/          system summary + processes grouped into apps (container > service > exe), PSS
 internal/github/       GitHub SSH accounts (pre-v1 implementation, replaced in M7)
-internal/doctor/       environment checks (replaced by the check engine in M5)
+internal/state/        the state repo: layout, strict manifest loading, comment-preserving group edits, git status
+internal/secret/       deny-list of credential paths + content scan for tokens/keys (redacted findings)
+internal/reconcile/    Action/Plan/Execute in fixed phases, Backup (move, never delete), Journal
+internal/resource/     one package per resource type (dotfile: inspect, plan, adopt, release)
+internal/check/        the check engine behind doctor (ok < warn < drift < FAIL)
 scripts/install.sh     POSIX installer (curl or wget, checksum, ~/.local/bin, completions)
 test/e2e/              container tests against a clean debian:stable
 ```
+
+## Reconcile
+
+Every resource type answers the same questions: what does the state repo
+declare, what is on this machine (inspect), which actions close the gap
+(plan), and how to start managing something that exists (adopt; capture
+builds on it). `plan` and `apply` share one code path; `plan` stops before
+running actions.
+
+Actions run in fixed phases: apt repositories → apt packages → dotfiles →
+ssh & git → scripts. apply only adds and fixes; whatever an action replaces
+is moved to `~/.local/state/mitool/backup/<time>/` first, failures do not
+stop the remaining actions, and every change goes to
+`~/.local/state/mitool/journal.log`.
 
 ## Exit codes
 
@@ -39,7 +57,7 @@ test/e2e/              container tests against a clean debian:stable
 |---|---|
 | 0 | success |
 | 1 | error, or the user declined a confirmation |
-| 2 | `doctor` found drift (reserved; used from M5) |
+| 2 | drift: `doctor` found the machine differs from the state repo, or `plan` has changes pending |
 
 ## Releases
 
