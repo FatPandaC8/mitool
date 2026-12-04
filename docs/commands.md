@@ -62,9 +62,16 @@ reports this as drift with both ways out:
 ## After a reinstall
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/install.sh | sh
-mitool bootstrap git@github.com:you/mitool-state.git
+curl -fsSL https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/install.sh | sh -s -- you/mitool-state
 ```
+
+That installs mitool and runs `mitool bootstrap you/mitool-state` (short for
+`https://github.com/you/mitool-state.git`). The two steps can also be run
+separately: install, then `mitool bootstrap <url>`.
+
+Before anything needs root, bootstrap checks sudo: a Debian installed with a
+root password has no sudo for your user, and mitool prints the fix
+(`su -c 'apt-get install -y sudo && adduser <you> sudo'`, then log in again).
 
 `bootstrap` installs git if needed (after asking), clones the repo to
 `~/mitool-state` (or `--path`), and runs `apply`. Files that already exist

@@ -4,6 +4,12 @@
 #   curl -fsSL https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/install.sh | sh
 #   wget -qO-  https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/install.sh | sh
 #
+# On a fresh machine, install and restore in one go: give your state repo
+# (OWNER/REPO for GitHub, or any git URL) and the installer then runs
+# `mitool bootstrap` with it:
+#
+#   curl -fsSL https://raw.githubusercontent.com/FatPandaC8/mitool/main/scripts/install.sh | sh -s -- you/mitool-state
+#
 # Environment:
 #   MITOOL_VERSION      release tag to install, e.g. v0.3.0 (default: latest)
 #   MITOOL_INSTALL_DIR  where to put the binary (default: ~/.local/bin)
@@ -13,6 +19,7 @@
 # your config, or ~/.local/state/mitool. It does not need root.
 set -eu
 
+STATE_REPO="${1:-}"
 REPO="FatPandaC8/mitool"
 DEFAULT_BASE_URL="https://github.com/$REPO/releases"
 BASE_URL="${MITOOL_BASE_URL:-$DEFAULT_BASE_URL}"
@@ -117,3 +124,16 @@ case ":$PATH:" in
 	say "  export PATH=\"$INSTALL_DIR:\$PATH\""
 	;;
 esac
+
+# --- restore (optional) -----------------------------------------------------
+if [ -n "$STATE_REPO" ]; then
+	# stdin is this script (curl | sh): mitool asks its questions on the
+	# terminal instead.
+	if ! (: </dev/tty) 2>/dev/null; then
+		fail "installed, but there is no terminal to ask on; run: $bin bootstrap $STATE_REPO"
+	fi
+	say "restoring this machine from $STATE_REPO"
+	PATH="$INSTALL_DIR:$PATH"
+	export PATH
+	exec "$bin" bootstrap "$STATE_REPO" </dev/tty
+fi
