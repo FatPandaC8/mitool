@@ -24,7 +24,8 @@ internal/version/      build metadata injected by -ldflags
 internal/selfupdate/   upgrade (GitHub release + sha256 verify + atomic replace) and uninstall
 internal/procfs/       /proc readers: stat, status, PSS, cgroup owner, sockets, fixtures for tests
 internal/port/         listening sockets → processes, services, containers (via docker/podman ps)
-internal/process/      process listing and safe kill (on top of procfs)
+internal/process/      process listing, safe kill, group kill (on top of procfs)
+internal/top/          system summary + processes grouped into apps (container > service > exe), PSS
 internal/github/       GitHub SSH accounts (pre-v1 implementation, replaced in M7)
 internal/doctor/       environment checks (replaced by the check engine in M5)
 scripts/install.sh     POSIX installer (curl or wget, checksum, ~/.local/bin, completions)

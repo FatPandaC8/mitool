@@ -30,6 +30,9 @@ your config or state repo. Pin a version with `MITOOL_VERSION=v0.1.0`.
 ## Commands
 
 ```
+mitool top                     CPU, RAM, swap, disk, and the apps using the most memory
+mitool top --watch             Same, refreshed every 2s until Ctrl-C (--interval to change)
+mitool top kill <app>          Terminate every process of an app (always asks)
 mitool port [PORT]             Who listens on a port (all TCP ports without an argument; --udp adds UDP)
 mitool port kill <PORT>        Terminate the process holding a port (always asks)
 mitool process list            List processes (PID, name, user, CPU%, memory, state, elapsed)
@@ -55,6 +58,26 @@ Global flag: `-v/--verbose` prints every external command mitool runs.
 - `--name <text>` only processes whose name contains the text
 - `--pid <pid>` only that PID
 - `--no-cpu` skip the 200 ms CPU sampling
+
+### `top`
+
+Processes are grouped into apps: a docker/podman container (shown by name),
+a systemd service, or else every process running the same executable, so
+VS Code's dozens of helper processes count as one `code`. Kernel threads are
+one group.
+
+Memory is PSS: memory shared between processes is split between them, so the
+numbers add up instead of counting shared libraries many times. Other users'
+processes can only be measured as RSS, which over-counts; they are marked
+`~`. Run with `sudo` for exact numbers.
+
+Flags: `--sort mem|cpu`, `-n 15` (rows), `--all`, `--watch`, `--interval 2s`.
+
+`top kill <app>` matches the exact name, or a unique prefix. It sends
+SIGTERM to the app's top processes first, then to children still running
+after 2s; `--force` sends SIGKILL to anything left after 5s more. It refuses
+containers (and prints the `docker stop` command), kernel threads, and the
+shell running mitool, and warns that systemd services may restart.
 
 ### `port`
 
@@ -83,7 +106,6 @@ may restart after a kill. Processes of other users show as `?`; run with
 
 Towards v1.0 (the goal: move this machine from Kubuntu to Debian in one sitting):
 
-- `top`: CPU/RAM summary and top apps, memory per app (PSS)
 - `note`: quick capture and search in an Obsidian vault
 - State repo (`~/mitool-state`): `init`, `bootstrap`, `capture`, `doctor`,
   `plan`, `apply` for apt packages and repos, dotfiles, scripts and GitHub
